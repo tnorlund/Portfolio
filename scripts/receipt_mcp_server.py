@@ -24,6 +24,8 @@ Environment:
 
 import asyncio
 import base64
+import importlib
+import importlib.util
 import json
 import logging
 import os
@@ -33,6 +35,7 @@ import urllib.request
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 # Add paths for local packages
@@ -2271,9 +2274,9 @@ Setting one fact leaves the other fact and its reference untouched.
 
 Writes go to the server's configured table only; tables whose name
 marks them as protected are refused before any read or write. The
-summary is not recomputed by this call: trigger a recompute (any label
-change on the receipt, or the backfill script) to see the fact land on
-the summary.""",
+summary is not recomputed by this call: call recompute_receipt_summary
+(or change any label on the receipt) to see the fact land on the
+summary.""",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -2343,6 +2346,54 @@ as expected_revision when calling set_receipt_fact.""",
                     "receipt_id": {
                         "type": "integer",
                         "description": "Receipt ID",
+                    },
+                },
+                "required": ["image_id", "receipt_id"],
+            },
+        ),
+        Tool(
+            name="recompute_receipt_summary",
+            description="""Recompute one receipt's summary now, through the updater's own code.
+
+The stream-driven summary updater recomputes a RECEIPT_SUMMARY after a
+label changes, but with a delay, and not at all after a write that
+touches no label (set_receipt_fact, a section edit). This tool runs the
+updater's compute_receipt_summary for one receipt and reports the stored
+summary next to the recomputed one, with changed_fields naming every
+field that differs.
+
+Defaults to dry_run=true (report only). With dry_run=false a changed
+summary is written through the updater's update_receipt_summary, so
+owner fact overrides, the tender fields and the deleted-receipt guard
+behave exactly as they do on the stream. A summary whose only difference
+is item_count is never written: the line-item worker owns that field
+(item_count_drift=true). An unchanged summary is not rewritten.
+
+Refused for a receipt that does not exist, and for tables whose name
+marks them as protected.
+
+WARNING: with dry_run=false this WRITES to DynamoDB; the fresh
+timestamp_computed makes the stream regenerate the receipt's line
+items.""",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "image_id": {
+                        "type": "string",
+                        "description": "Image ID of the receipt",
+                    },
+                    "receipt_id": {
+                        "type": "integer",
+                        "description": "Receipt ID",
+                    },
+                    "dry_run": {
+                        "type": "boolean",
+                        "description": (
+                            "true (default): report stored vs recomputed "
+                            "only. false: write the summary when it "
+                            "changed."
+                        ),
+                        "default": True,
                     },
                 },
                 "required": ["image_id", "receipt_id"],
@@ -2764,6 +2815,13 @@ async def call_tool(
                 dynamo_client,
                 image_id=arguments["image_id"],
                 receipt_id=arguments["receipt_id"],
+            )
+        elif name == "recompute_receipt_summary":
+            result = await recompute_receipt_summary_impl(
+                dynamo_client,
+                image_id=arguments["image_id"],
+                receipt_id=arguments["receipt_id"],
+                dry_run=arguments.get("dry_run", True),
             )
         elif name == "extend_items_section":
             result = await extend_items_section_impl(
@@ -6105,8 +6163,9 @@ FACT_OVERRIDE_TABLE_DENYLIST = ("d7ff76a",)
 
 _FACT_NEXT_STEP = (
     "The summary updater applies this on its next recompute of the "
-    "receipt (any label change, or scripts/backfill_receipt_summaries.py); "
-    "the summary then lists the field in overrides_applied."
+    "receipt (recompute_receipt_summary, any label change, or "
+    "scripts/backfill_receipt_summaries.py); the summary then lists the "
+    "field in overrides_applied."
 )
 
 
@@ -6254,6 +6313,162 @@ async def get_receipt_fact_override_impl(
             _fact_override_payload(override) if override is not None else None
         ),
     }
+
+
+_SUMMARY_PROCESSOR: Any = None
+
+
+def _load_summary_processor() -> Any:
+    """The summary updater Lambda's ``summary_processor`` module.
+
+    The Lambda image ships it as a flat module on the task root (see the
+    MCP Dockerfile); the local stdio server loads the same file from the
+    repo checkout it runs in. Either way the recompute is the updater's
+    code, never a copy.
+    """
+    global _SUMMARY_PROCESSOR  # pylint: disable=global-statement
+    if _SUMMARY_PROCESSOR is not None:
+        return _SUMMARY_PROCESSOR
+
+    # The module builds a table client at import time from this variable.
+    # Every call here passes the server's own client, so keep the import
+    # from opening a second connection.
+    table_env = os.environ.pop("DYNAMODB_TABLE_NAME", None)
+    try:
+        try:
+            module = importlib.import_module("summary_processor")
+        except ModuleNotFoundError as exc:
+            if exc.name != "summary_processor":
+                raise
+            source = (
+                Path(__file__).resolve().parents[1]
+                / "infra/receipt_summary_updater/summary_processor.py"
+            )
+            spec = importlib.util.spec_from_file_location(
+                "receipt_mcp_summary_processor", source
+            )
+            if spec is None or spec.loader is None or not source.is_file():
+                raise ModuleNotFoundError(
+                    f"summary_processor not found at {source}",
+                    name="summary_processor",
+                ) from exc
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+    finally:
+        if table_env is not None:
+            os.environ["DYNAMODB_TABLE_NAME"] = table_env
+    _SUMMARY_PROCESSOR = module
+    return module
+
+
+def _summary_fields(summary, overrides_applied) -> dict:
+    """A summary as the fields a recompute is compared on."""
+    fields = dict(summary.to_dict())
+    fields["overrides_applied"] = list(overrides_applied or [])
+    return fields
+
+
+async def recompute_receipt_summary_impl(
+    dynamo_client,
+    *,
+    image_id: str,
+    receipt_id: int,
+    dry_run: bool = True,
+) -> dict:
+    """Recompute one summary with the updater's code; write on request."""
+    from receipt_dynamo.data.shared_exceptions import EntityNotFoundError
+
+    refusal = _refuse_protected_fact_table(dynamo_client)
+    if refusal:
+        return {
+            "error": (
+                "recompute_receipt_summary refuses the configured table: "
+                "summaries are recomputed by hand on the dev table only"
+            )
+        }
+    if type(receipt_id) is not int or receipt_id < 1:
+        return {"error": "receipt_id must be a positive integer"}
+    if not isinstance(dry_run, bool):
+        return {"error": "dry_run must be a boolean"}
+
+    try:
+        # The updater deletes an orphan summary when the parent receipt is
+        # gone. That cleanup belongs to the stream; a hand recompute of a
+        # missing receipt is a mistake to report, not a delete to perform.
+        try:
+            dynamo_client.get_receipt(image_id, receipt_id)
+        except EntityNotFoundError:
+            return {
+                "error": (
+                    f"Receipt {receipt_id} not found for image {image_id}"
+                )
+            }
+
+        processor = _load_summary_processor()
+        try:
+            stored_record = dynamo_client.get_receipt_summary(
+                image_id, receipt_id
+            )
+        except EntityNotFoundError:
+            stored_record = None
+
+        computed, _category, overrides_applied = (
+            processor.compute_receipt_summary(
+                image_id, receipt_id, dynamo_client
+            )
+        )
+        recomputed = _summary_fields(computed, overrides_applied)
+        stored = (
+            _summary_fields(
+                stored_record.summary, stored_record.overrides_applied
+            )
+            if stored_record is not None
+            else None
+        )
+        changed_fields = sorted(
+            name
+            for name in set(recomputed) | set(stored or {})
+            if stored is None or stored.get(name) != recomputed.get(name)
+        )
+
+        result: dict[str, Any] = {
+            "image_id": image_id,
+            "receipt_id": receipt_id,
+            "dry_run": dry_run,
+            "stored": stored,
+            "recomputed": recomputed,
+            "changed_fields": changed_fields,
+            "applied": False,
+        }
+        if stored is not None and not changed_fields:
+            result["note"] = "Stored summary already matches; not rewritten."
+            return result
+        if stored is not None and changed_fields == ["item_count"]:
+            # A summary write routes the receipt back to the line-item
+            # worker, which finalizes item_count from its own rows;
+            # writing a recount here would restart that cycle.
+            result["item_count_drift"] = True
+            result["note"] = (
+                "Only item_count differs; the line-item worker owns that "
+                "field, so the summary is not rewritten."
+            )
+            return result
+        if dry_run:
+            result["note"] = "Re-run with dry_run=false to write the summary."
+            return result
+
+        outcome = processor.update_receipt_summary(
+            image_id, receipt_id, dynamo_client
+        )
+        if outcome.get("skipped"):
+            result["skipped"] = outcome["skipped"]
+            return result
+        result["applied"] = True
+        return result
+
+    except Exception as e:
+        logger.exception("Error recomputing receipt summary")
+        return {"error": str(e)}
 
 
 async def extend_items_section_impl(
