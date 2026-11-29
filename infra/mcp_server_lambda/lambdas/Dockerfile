@@ -40,6 +40,10 @@ COPY scripts/receipt_mcp_server.py ${LAMBDA_TASK_ROOT}/receipt_mcp_server/server
 COPY infra/mcp_server_lambda/lambdas/receipt_mcp_server_init.py ${LAMBDA_TASK_ROOT}/receipt_mcp_server/__init__.py
 COPY infra/mcp_server_lambda/lambdas/receipt_mcp_server_main.py ${LAMBDA_TASK_ROOT}/receipt_mcp_server/__main__.py
 
+# recompute_receipt_summary runs the summary updater Lambda's own module;
+# ship the canonical source as the same flat module that Lambda imports.
+COPY infra/receipt_summary_updater/summary_processor.py ${LAMBDA_TASK_ROOT}/summary_processor.py
+
 # Copy the Lambda handler
 COPY infra/mcp_server_lambda/lambdas/handler.py ${LAMBDA_TASK_ROOT}/handler.py
 

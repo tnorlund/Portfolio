@@ -266,7 +266,10 @@ class McpServerLambda(ComponentResource):
                 "receipt_places",
                 "receipt_upload",
             ],
-            extra_context_paths=["scripts/receipt_mcp_server.py"],
+            extra_context_paths=[
+                "infra/receipt_summary_updater/summary_processor.py",
+                "scripts/receipt_mcp_server.py",
+            ],
             lambda_function_name=f"{name}-{stack}-mcp-server",
             lambda_config=lambda_config,
             platform="linux/arm64",
