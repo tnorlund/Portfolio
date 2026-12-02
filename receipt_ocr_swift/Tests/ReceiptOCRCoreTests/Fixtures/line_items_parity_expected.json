@@ -6474,11 +6474,11 @@
    }
   ],
   "reconcile": {
-   "status": "mismatch",
-   "item_sum": 1186.96,
+   "status": "near",
+   "item_sum": 988.46,
    "baseline": 1023.48,
    "baseline_source": "subtotal",
-   "baseline_figures_agreeing": null
+   "baseline_figures_agreeing": 1
   },
   "printed": {
    "grand_total": null,
@@ -12015,8 +12015,8 @@
    }
   ],
   "reconcile": {
-   "status": "near",
-   "item_sum": 34.74,
+   "status": "match",
+   "item_sum": 32.74,
    "baseline": 32.74,
    "baseline_source": "grand_total_minus_tax",
    "baseline_figures_agreeing": 1

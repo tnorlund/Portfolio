@@ -23,14 +23,11 @@ annotation became the item "EACH 2 OR MORE @ ,49" at 2.50, twice.
 WHAT THE REAL-OCR TEST DOES AND DOES NOT SHOW. On that photograph Vision
 shattered every product price ("2. 50F", "Z. 50F", ". 88T", ". OOT"), so
 no product band carries a parseable amount. The two phantom items were
-the ONLY items the receipt decoded to; with the annotation OUTSIDE it
-decodes to none. The guard removes a wrong answer, it does not produce
-the right one -- that needs the shattered prices re-read, which is a
-different mechanism. The four-product assertion below therefore runs on
-a synthetic clean-OCR rendering of the same rows, and spells the last
-two prices "0.88T" / "0.00T": the amount reader requires a leading
-digit, so the printed ".88T" / ".00T" forms do not parse (pinned
-separately below so nobody reads the four-item test as covering them).
+the ONLY items the receipt decoded to; with the annotation OUTSIDE and no
+printed summary to prove a repair against, it decodes to none. This guard
+removes a wrong answer, it does not produce the right one. Recovering the
+four real products from those fragments is the gated price-fragment join,
+pinned on this same fixture in ``test_split_price_recovery.py``.
 """
 
 from __future__ import annotations
@@ -120,9 +117,11 @@ SHORT_NAME_PRODUCT_ROWS = [
 # guard bands, so the verdicts below are also what Swift must return.
 UNICODE_ROWS = [
     ("2.99 EACH 2 OR MORE\u0301 @ 2.50", False),  # combining accent
-    ("2.99 EACH 2 OR MORE\u00b2 @ 2.50", False),  # superscript two
+    # A superscript and an NBSP are symbols, not name content, so what is
+    # left beside the deal expression names nothing: still an annotation.
+    ("2.99 EACH 2 OR MORE\u00b2 @ 2.50", True),
+    ("2.99 EACH\u00a02 OR MORE @ 2.50", True),
     ("2.99 EACH\x1c2\x1dOR\x1eMORE @ 2.50", False),  # info separators
-    ("2.99 EACH\u00a02 OR MORE @ 2.50", False),  # NBSP is not a space
     ("\u212aG 2 OR MORE @ 2.50", False),  # KELVIN SIGN + G is not "KG"
     ("2.99 EACH \uff12 OR MORE @ 2.50", False),  # fullwidth digit
     ("KG 2 OR MORE @ 2.50", True),  # ... while the ASCII unit is noise
@@ -312,18 +311,18 @@ def test_a_promo_band_under_a_product_is_not_an_item() -> None:
     assert not any(i.get("is_discount") for i in items)
 
 
-@pytest.mark.parametrize("summary", [None, {"subtotal": 5.88}])
-def test_cvs_like_sequence_decodes_to_its_four_products(
-    summary: dict | None,
-) -> None:
+def test_cvs_like_sequence_decodes_to_its_four_products() -> None:
     """Synthetic clean-OCR rendering of the receipt (see module docstring).
 
     Before the guard the same words decoded to six items: the four
-    products plus two "EACH 2 OR MORE @ ..." phantoms at 2.50.
+    products plus two "EACH 2 OR MORE @ ..." phantoms at 2.50. The last
+    two prices are spelled as the receipt prints them, with no leading
+    zero, so reading them needs the printed total (the leading-dot
+    repair is gated): without a summary only the two 2.50 rows decode.
     """
-    words = _cvs_like_words("0.88T", "0.00T")
+    words = _cvs_like_words(".88T", ".00T")
     line_ids = {w["line_id"] for w in words}
-    items, _ = extract_items(words, line_ids, summary)
+    items, _ = extract_items(words, line_ids, {"subtotal": 5.88})
 
     # decode order is bottom of the receipt first
     assert [(i["name"], i["price"]) for i in items] == [
@@ -335,19 +334,8 @@ def test_cvs_like_sequence_decodes_to_its_four_products(
     assert not any(i.get("is_discount") for i in items)
     assert reconcile_detailed(items, {"subtotal": 5.88}).status == "match"
 
-
-def test_leading_dot_prices_are_still_unread() -> None:
-    """Scope marker, not a goal: ".88T" / ".00T" as printed do not parse.
-
-    The amount reader needs a leading digit, so with the receipt's own
-    spelling only the two 2.50 products decode. That predates this guard
-    and is not addressed by it; if it is ever fixed, this test should
-    flip to the four-item expectation above rather than be deleted.
-    """
-    words = _cvs_like_words(".88T", ".00T")
-    items, _ = extract_items(words, {w["line_id"] for w in words})
-
-    assert [(i["name"], i["price"]) for i in items] == [
+    ungated, _ = extract_items(words, line_ids)
+    assert [(i["name"], i["price"]) for i in ungated] == [
         ("BLOOM STRW WTRMLN 12Z", 2.50),
         ("BLOOM PEACH MANGO 12Z", 2.50),
     ]
@@ -359,7 +347,7 @@ def test_real_ocr_promo_bands_are_outside_and_emit_no_item() -> None:
     Both annotation bands are recognized from their real OCR text, and
     no decoded item is named after the deal or takes a discount from the
     trailing savings token. See the module docstring for why this does
-    not (and cannot yet) assert the four real products.
+    not assert the four real products.
     """
     fixture = json.loads(_FIXTURE.read_text(encoding="utf-8"))
     words = fixture["words"]

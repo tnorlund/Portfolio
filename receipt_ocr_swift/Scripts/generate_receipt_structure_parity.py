@@ -19,7 +19,7 @@ from receipt_upload.line_items.blocks import should_reocr_items_zone
 from receipt_upload.line_items.geometry import (
     extract_items,
     propose_items_boundary_extension,
-    reconcile_detailed,
+    reconcile_extracted_items,
 )
 from receipt_upload.section_assignment import (
     assign_row_sections,
@@ -139,10 +139,10 @@ def generate(input_path: Path = DEFAULT_INPUT) -> str:
         items, _ = extract_items(
             receipt["words"], items_lines, summary=summary
         )
-        rec = reconcile_detailed(
-            [item for item in items if not item.get("is_discount")],
-            summary,
-        )
+        # Discount-aware, as the cloud writer reconciles
+        # (reconcile_extracted_items): the worker's public result is the
+        # same sum the gated price repair accepts a decode on.
+        rec = reconcile_extracted_items(items, summary)
         status = rec.status
         expected.append(
             {
