@@ -206,3 +206,27 @@ def test_nested_type_walker_sees_optional_and_container_forms():
         MonetaryTotals
     }
     assert _nested_dataclass_types(int | None) == set()
+
+
+def test_snapshot_restore_writes_overrides_before_the_rows_that_wake_stages():
+    """The fact override is the only record that the owner stated a
+    receipt's line items. Restored after the labels, sections, line
+    items or summaries that fire the stream stages, a stage could run in
+    the gap, find no statement and replace the restored rows -- and the
+    override write itself fires no repair. It follows its parent
+    receipt, which the line-item stage requires before keeping children.
+    """
+    import inspect
+
+    from receipt_dynamo.data import import_image as module
+
+    source = inspect.getsource(module.import_image)
+    override_at = source.index("restore_receipt_fact_override(")
+    assert source.index("add_receipts(") < override_at
+    for later in (
+        "add_receipt_word_labels(",
+        "add_receipt_sections(",
+        "add_receipt_line_items(",
+        "add_receipt_summaries(",
+    ):
+        assert override_at < source.index(later), later

@@ -2548,6 +2548,13 @@ class OCRProcessor:
             "swift_single_pass": True,  # Flag for handler to enable embeddings
         }
 
+    def _owner_stated_line_items(self, image_id: str, receipt_id: int) -> bool:
+        """True when the receipt's fact override states its line items
+        (``DynamoClient.receipt_line_items_owner_locked``)."""
+        return self.dynamo.receipt_line_items_owner_locked(
+            image_id, receipt_id
+        )
+
     def _persist_worker_structure(
         self,
         image_id: str,
@@ -2697,11 +2704,38 @@ class OCRProcessor:
             # Batch put (not add_receipt_section) so an SQS redelivery
             # rewrites rather than raising EntityAlreadyExistsError.
             self.dynamo.add_receipt_sections(sections)
+        if line_items and self._owner_stated_line_items(image_id, receipt_id):
+            # The owner stated this receipt's items (ReceiptFactOverride
+            # .line_items); the worker's decode must not replace them.
+            logger.info(
+                "Keeping owner-stated line items for %s:%s; dropping %d "
+                "worker rows",
+                image_id,
+                receipt_id,
+                len(line_items),
+            )
+            line_items = []
         if line_items:
             self.dynamo.delete_receipt_line_items_for_receipt(
                 image_id, receipt_id
             )
             self.dynamo.add_receipt_line_items(line_items)
+            if self._owner_stated_line_items(image_id, receipt_id):
+                # Stated while the rows above were being written: they
+                # may have replaced the stated ones, and a line-item
+                # write fires nothing. Moving the summary timestamp makes
+                # the line-item stage write the stated rows back.
+                self.dynamo.touch_receipt_summary_timestamp(
+                    image_id,
+                    receipt_id,
+                    datetime.now(timezone.utc).isoformat(),
+                )
+                logger.info(
+                    "Owner stated line items for %s:%s during the worker "
+                    "write; requested a rewrite",
+                    image_id,
+                    receipt_id,
+                )
 
         summary = {
             "sections": len(sections),

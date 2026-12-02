@@ -155,6 +155,9 @@ class MutableWorld:
     def get_receipt_sections_from_receipt(self, image_id, receipt_id):
         return self.sections
 
+    def get_receipt_fact_override(self, image_id, receipt_id):
+        return None
+
     def get_receipt_summary(self, image_id, receipt_id):
         return self.summary_record
 
@@ -432,6 +435,9 @@ class _TwoReceiptWorld:
         return self._get(
             "get_receipt_sections_from_receipt", image_id, receipt_id
         )
+
+    def get_receipt_fact_override(self, image_id, receipt_id):
+        return None
 
     def get_receipt_summary(self, image_id, receipt_id):
         return self._get("get_receipt_summary", image_id, receipt_id)
@@ -890,6 +896,9 @@ class _SproutsWorld:
 
     def get_receipt_rows_from_receipt(self, image_id, receipt_id):
         return self.rows
+
+    def get_receipt_fact_override(self, image_id, receipt_id):
+        return None
 
     def get_receipt_summary(self, image_id, receipt_id):
         from receipt_dynamo.entities.receipt_summary import (

@@ -108,6 +108,9 @@ public protocol DynamoClientProtocol {
     ///
     /// `merchantName` rides along because the refine pass runs after
     /// cloud merchant resolution; see `ReceiptStructureItems`.
+    ///
+    /// A receipt whose fact override states `line_items` is left
+    /// untouched: the owner's items outrank every decode.
     func replaceReceiptLineItems(
         imageId: String, receiptId: Int,
         items: [ReceiptLineItemPayload], extractedAt: Date,
@@ -131,6 +134,8 @@ public protocol DynamoClientProtocol {
     /// Conditional writes cannot ride a DynamoDB batch, so this issues one
     /// `PutItem` per row. A `ConditionalCheckFailedException` is not an
     /// error: it means the row is cloud-owned and is skipped.
+    ///
+    /// A receipt whose fact override states `line_items` skips every row.
     ///
     /// - Returns: how many rows were skipped as cloud-owned.
     @discardableResult

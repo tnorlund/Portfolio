@@ -115,6 +115,47 @@ class _ReceiptSummary(FlattenedStandardMixin):
             raise
         return True
 
+    @handle_dynamodb_errors("touch_receipt_summary_timestamp")
+    def touch_receipt_summary_timestamp(
+        self, image_id: str, receipt_id: int, timestamp_computed: str
+    ) -> bool:
+        """Set only ``timestamp_computed`` on an existing summary.
+
+        The stream routes a summary timestamp change to the line-item
+        stage, so this is how a caller asks for the receipt's line items
+        to be rewritten without recomputing the summary. A field-only
+        update: a whole-record put from an earlier read would silently
+        revert totals, tender or bank fields another writer changed in
+        between. Returns False when the receipt has no summary.
+        """
+        self._validate_image_id(image_id)
+        self._validate_receipt_id(receipt_id)
+        if not isinstance(timestamp_computed, str) or not timestamp_computed:
+            raise EntityValidationError(
+                "timestamp_computed must be a non-empty ISO string"
+            )
+        try:
+            self._client.update_item(
+                TableName=self.table_name,
+                Key={
+                    "PK": {"S": f"IMAGE#{image_id}"},
+                    "SK": {"S": f"RECEIPT#{receipt_id:05d}#SUMMARY"},
+                },
+                UpdateExpression="SET timestamp_computed = :stamp",
+                ConditionExpression="attribute_exists(PK)",
+                ExpressionAttributeValues={
+                    ":stamp": {"S": timestamp_computed}
+                },
+            )
+        except ClientError as exc:
+            if (
+                exc.response["Error"]["Code"]
+                == "ConditionalCheckFailedException"
+            ):
+                return False
+            raise
+        return True
+
     @handle_dynamodb_errors("add_receipt_summary")
     def add_receipt_summary(self, summary: ReceiptSummaryRecord) -> None:
         """

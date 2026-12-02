@@ -7,13 +7,16 @@ import pytest
 
 from receipt_dynamo.data.shared_exceptions import EntityValidationError
 from receipt_dynamo.entities.receipt_fact_override import (
+    LINE_ITEM_FACT_FIELDS,
     OVERRIDABLE_FACT_FIELDS,
+    OWNER_STATED_EXTRACTOR_VERSION,
     ReceiptFactOverride,
     apply_fact_override,
     fact_reference_field,
     item_to_receipt_fact_override,
     normalize_changed_at,
     normalize_fact_date,
+    owner_stated_line_items,
     receipt_fact_override_key,
 )
 from receipt_dynamo.entities.receipt_summary import (
@@ -384,3 +387,170 @@ def test_date_source_keeps_label_and_bank_without_a_date_override():
     assert label.to_dict()["date_source"] == "label"
     assert bank.date_source == "bank"
     assert none.date_source is None
+
+
+# ---------------------------------------------------------------------------
+# Line-item facts: the review flag and owner-stated items
+# ---------------------------------------------------------------------------
+
+CVS_ITEMS = [
+    {"name": "BLOOM PEACH MANGO 12Z", "price": 2.5, "line_ids": [9, 10]},
+    {"name": "BLOOM STRW WTRMLN 12Z", "price": "2.50", "line_ids": [14]},
+    {
+        "name": "4X6 PRINTS",
+        "price": 0.88,
+        "line_ids": [24],
+        "quantity": 2,
+        "unit_price": 0.44,
+    },
+    {"name": "4X6 SUMMARY PRINT", "price": 0, "line_ids": [27]},
+]
+RECEIPT_PHOTO = "read off the receipt photo; items sum to subtotal 5.88"
+
+
+def test_row_without_line_item_facts_keeps_the_original_item_shape():
+    item = override().to_item()
+
+    for name in LINE_ITEM_FACT_FIELDS:
+        assert name not in item
+        assert fact_reference_field(name) not in item
+    restored = item_to_receipt_fact_override(item)
+    assert restored.line_items is None
+    assert restored.line_items_review is None
+    assert restored.line_item_facts == {}
+    assert not restored.line_items_need_review
+
+
+def test_line_item_facts_never_reach_the_summary():
+    stated = override(
+        line_items=CVS_ITEMS,
+        line_items_reference=RECEIPT_PHOTO,
+        line_items_review="needs_review",
+        line_items_review_reference="promo lines read as products",
+    )
+
+    assert stated.facts == {"date": "2026-09-01"}
+    assert list(stated.line_item_facts) == list(LINE_ITEM_FACT_FIELDS)
+    assert stated.line_item_references == {
+        "line_items": RECEIPT_PHOTO,
+        "line_items_review": "promo lines read as products",
+    }
+    assert set(LINE_ITEM_FACT_FIELDS).isdisjoint(OVERRIDABLE_FACT_FIELDS)
+
+
+def test_stated_line_items_are_normalised_and_round_trip():
+    stated = override(line_items=CVS_ITEMS, line_items_reference=RECEIPT_PHOTO)
+
+    assert [it["price"] for it in stated.line_items] == [
+        "2.50",
+        "2.50",
+        "0.88",
+        "0.00",
+    ]
+    assert stated.line_items[2] == {
+        "name": "4X6 PRINTS",
+        "price": "0.88",
+        "quantity": 2.0,
+        "unit_price": 0.44,
+        "is_discount": False,
+        "line_ids": [24],
+    }
+    restored = item_to_receipt_fact_override(stated.to_item())
+    assert restored == stated
+    assert restored.line_items == stated.line_items
+
+
+def test_review_flag_round_trips_and_needs_a_reason():
+    flagged = override(
+        line_items_review="needs_review",
+        line_items_review_reference="promo lines read as products",
+    )
+
+    assert flagged.line_items_need_review
+    assert item_to_receipt_fact_override(flagged.to_item()) == flagged
+    with pytest.raises(EntityValidationError):
+        override(line_items_review="needs_review")
+    with pytest.raises(EntityValidationError):
+        override(
+            line_items_review="bad", line_items_review_reference="because"
+        )
+
+
+def test_with_fact_states_and_retracts_line_item_facts():
+    flagged = override().with_fact(
+        "line_items_review", "needs_review", "sum is 0.88 short", revision=2
+    )
+    assert flagged.line_items_need_review
+    assert flagged.date == "2026-09-01"
+
+    stated = flagged.with_fact(
+        "line_items", CVS_ITEMS, RECEIPT_PHOTO, revision=3
+    )
+    cleared = stated.with_fact("line_items_review", None, None, revision=4)
+    assert not cleared.line_items_need_review
+    assert cleared.line_items_review_reference is None
+    assert len(cleared.line_items) == 4
+
+    released = cleared.with_fact("line_items", None, None, revision=5)
+    assert released.line_items is None
+    assert released.line_items_reference is None
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        [],
+        "BLOOM 2.50",
+        [{"name": "", "price": 1, "line_ids": [1]}],
+        [{"name": "A", "price": "abc", "line_ids": [1]}],
+        [{"name": "A", "price": True, "line_ids": [1]}],
+        [{"name": "A", "price": float("nan"), "line_ids": [1]}],
+        [{"name": "A", "price": 1}],
+        [{"name": "A", "price": 1, "line_ids": []}],
+        [{"name": "A", "price": 1, "line_ids": [-1]}],
+        [{"name": "A", "price": 1, "line_ids": [1], "quantity": -2}],
+        [{"name": "A", "price": 1, "line_ids": [1], "is_discount": "no"}],
+        [{"name": "A", "price": 1, "line_ids": [1], "sku": "123"}],
+        # Would overflow the row's GSI1 sort key on regeneration.
+        [{"name": "A" * 201, "price": 1, "line_ids": [1]}],
+    ],
+)
+def test_invalid_stated_line_items_are_refused(items):
+    with pytest.raises(EntityValidationError):
+        override(line_items=items, line_items_reference=RECEIPT_PHOTO)
+
+
+def test_stated_line_items_need_a_reference():
+    with pytest.raises(EntityValidationError):
+        override(line_items=CVS_ITEMS)
+
+
+def test_owner_stated_line_items_builds_marked_rows():
+    assert owner_stated_line_items(None) is None
+    assert owner_stated_line_items(override()) is None
+
+    stated = override(line_items=CVS_ITEMS, line_items_reference=RECEIPT_PHOTO)
+    when = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    rows = owner_stated_line_items(
+        stated,
+        merchant_name="CVS Pharmacy",
+        reconciliation_status="match",
+        baseline_figures_agreeing=1,
+        extracted_at=when,
+    )
+
+    assert [row.item_index for row in rows] == [0, 1, 2, 3]
+    assert [row.price for row in rows] == ["2.50", "2.50", "0.88", "0.00"]
+    assert {row.extractor_version for row in rows} == {
+        OWNER_STATED_EXTRACTOR_VERSION
+    }
+    assert {row.source_model_source for row in rows} == {"owner"}
+    assert {row.merchant_name for row in rows} == {"CVS Pharmacy"}
+    assert {row.reconciliation_status for row in rows} == {"match"}
+    assert rows[2].quantity == 2.0 and rows[2].unit_price == 0.44
+    assert rows[0].line_ids == [9, 10]
+    # Every row survives the table round trip the writers put it through.
+    for row in rows:
+        assert row.to_item()["extractor_version"] == {
+            "S": OWNER_STATED_EXTRACTOR_VERSION
+        }

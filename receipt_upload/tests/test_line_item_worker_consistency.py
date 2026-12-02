@@ -128,6 +128,9 @@ class _FakeDynamo:
     def get_receipt_sections_from_receipt(self, _image_id, _receipt_id):
         return [_items_section()]
 
+    def get_receipt_fact_override(self, _image_id, _receipt_id):
+        return None
+
     def get_receipt_summary(self, _image_id, _receipt_id):
         return SimpleNamespace(
             summary=SimpleNamespace(

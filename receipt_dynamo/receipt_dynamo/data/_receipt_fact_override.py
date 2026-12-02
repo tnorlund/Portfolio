@@ -29,9 +29,11 @@ from receipt_dynamo.entities.receipt_fact_override import (
 
 _REVISION_CONDITION = "attribute_exists(PK) AND #revision = :expected"
 
-# Table-name markers that every fact-override WRITE refuses. Owner facts
+# Table-name markers that every fact-override EDIT refuses. Owner facts
 # are stated on the dev table; the guard makes a mis-configured client
-# harmless for direct DynamoClient callers as well as the MCP tools.
+# harmless for direct DynamoClient callers as well as the MCP tools. The
+# one exception is mirror_receipt_fact_override, which carries a row
+# already stated on dev to the table it is promoted to.
 PROTECTED_FACT_TABLE_MARKERS: tuple[str, ...] = ("d7ff76a",)
 
 
@@ -167,6 +169,45 @@ class _ReceiptFactOverride(FlattenedStandardMixin):
         )
         item = response.get("Item")
         return item_to_receipt_fact_override(item) if item else None
+
+    @handle_dynamodb_errors("mirror_receipt_fact_override")
+    def mirror_receipt_fact_override(
+        self, override: ReceiptFactOverride
+    ) -> ReceiptFactOverride:
+        """Write an override exactly as it stands on its source table.
+
+        The ONE fact-override write allowed on a protected table, and
+        only for the dev-to-prod mirror. Facts are still stated, changed
+        and retracted on the dev table alone (every other writer here
+        refuses a protected table); the mirror carries the resulting row
+        across so the destination's own recomputes honour it. Without
+        the row a destination can only infer the owner's word from rows
+        its extractors are free to replace, and a correction is lost the
+        first time one of them runs.
+
+        Unconditional and revision-preserving: the source row is the
+        authority, and the mirror replaces whatever copy is there.
+        """
+        override = self._validated_override(override)
+        self._client.put_item(
+            TableName=self.table_name, Item=override.to_item()
+        )
+        return override
+
+    @handle_dynamodb_errors("receipt_line_items_owner_locked")
+    def receipt_line_items_owner_locked(
+        self, image_id: str, receipt_id: int
+    ) -> bool:
+        """True when no extractor may replace the receipt's line items.
+
+        Every writer of RECEIPT_LINE_ITEM rows asks this one question,
+        so they cannot disagree: the receipt's override states
+        ``line_items``. The override row is the only record of ownership
+        (the mirror copies it to the tables it promotes to), never the
+        rows themselves, which any writer could replace.
+        """
+        override = self.get_receipt_fact_override(image_id, receipt_id)
+        return override is not None and override.line_items is not None
 
     @handle_dynamodb_errors("delete_receipt_fact_override")
     def delete_receipt_fact_override(

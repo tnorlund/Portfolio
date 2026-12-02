@@ -180,6 +180,8 @@ def test_both_servers_expose_identical_tool_schemas():
     assert set_schema["properties"]["field"]["enum"] == [
         "date",
         "merchant_name",
+        "line_items",
+        "line_items_review",
     ]
     assert set_schema["properties"]["expected_revision"]["type"] == [
         "integer",
@@ -392,3 +394,271 @@ def test_dev_table_names_are_not_refused(server):
         )
         is None
     )
+
+
+# ---------------------------------------------------------------------------
+# Line-item facts: the review flag and owner-stated items
+# ---------------------------------------------------------------------------
+
+STATED_ITEMS = [
+    {"name": "BLOOM PEACH MANGO 12Z", "price": 2.5, "line_ids": [9, 10]},
+    {"name": "4X6 PRINTS", "price": "0.88", "line_ids": [24], "quantity": 2},
+]
+
+
+def _summary_record(overrides_applied=()):
+    from receipt_dynamo.entities.receipt_summary import (
+        MonetaryTotals,
+        ReceiptSummary,
+    )
+    from receipt_dynamo.entities.receipt_summary_record import (
+        ReceiptSummaryRecord,
+    )
+
+    return ReceiptSummaryRecord(
+        summary=ReceiptSummary(
+            image_id=IMAGE_ID,
+            receipt_id=RECEIPT_ID,
+            merchant_name="CVS Pharmacy",
+            totals=MonetaryTotals(grand_total=3.45, subtotal=3.38, tax=0.07),
+            item_count=2,
+        ),
+        timestamp_computed="2026-01-01T00:00:00+00:00",
+        overrides_applied=list(overrides_applied),
+    )
+
+
+def test_flagging_line_items_for_review_and_clearing_the_flag(server, client):
+    flagged = set_fact(
+        server,
+        field="line_items_review",
+        value="needs_review",
+        reference="promo lines read as products",
+    )
+
+    assert flagged["action"] == "created"
+    assert flagged["override"]["facts"] == {}
+    assert flagged["override"]["line_item_facts"] == {
+        "line_items_review": "needs_review"
+    }
+    assert flagged["override"]["line_item_references"] == {
+        "line_items_review": "promo lines read as products"
+    }
+    assert "list_reconciliation_worklist" in flagged["next_step"]
+    assert "summary_rewritten" not in flagged
+    stored = client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID)
+    assert stored.line_items_need_review
+
+    cleared = set_fact(
+        server, field="line_items_review", value=None, expected=1
+    )
+    assert cleared["action"] == "retracted"
+    assert cleared["override"]["line_item_facts"] == {}
+    stored = client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID)
+    assert not stored.line_items_need_review and stored.revision == 2
+
+
+def test_review_flag_refuses_an_unknown_state(server, client):
+    result = set_fact(server, field="line_items_review", value="looks odd")
+
+    assert "invalid fact" in result["error"]
+    assert client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID) is None
+
+
+def test_stating_line_items_touches_the_summary_for_the_stream(server, client):
+    client.upsert_receipt_summary(_summary_record(overrides_applied=["date"]))
+
+    result = set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+    )
+
+    assert result["action"] == "created"
+    assert result["summary_rewritten"] is True
+    stated = result["override"]["line_item_facts"]["line_items"]
+    assert [item["price"] for item in stated] == ["2.50", "0.88"]
+    assert stated[1]["quantity"] == 2.0
+    record = client.get_receipt_summary(IMAGE_ID, RECEIPT_ID)
+    # Only the timestamp moved: that is what fires the line-item stage.
+    assert record.timestamp_computed != "2026-01-01T00:00:00+00:00"
+    assert record.overrides_applied == ["date"]
+    assert record.summary.totals.subtotal == 3.38
+    stored = client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID)
+    assert stored.line_items[0]["name"] == "BLOOM PEACH MANGO 12Z"
+    assert get_fact(server)["override"] == result["override"]
+
+
+def test_stating_line_items_without_a_summary_still_stores_them(
+    server, client
+):
+    result = set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+    )
+
+    assert result["action"] == "created"
+    assert result["summary_rewritten"] is False
+    assert client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID).line_items
+
+
+def test_line_item_facts_leave_the_summary_facts_alone(server, client):
+    set_fact(server)
+    stated = set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+        expected=1,
+    )
+    assert stated["override"]["facts"] == {"date": "2026-09-01"}
+
+    released = set_fact(server, field="line_items", value=None, expected=2)
+    assert released["action"] == "retracted"
+    assert released["override"]["line_item_facts"] == {}
+    assert released["override"]["facts"] == {"date": "2026-09-01"}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "BLOOM 2.50",
+        [],
+        [{"name": "A", "price": 1}],
+        [{"name": "A", "price": "x", "line_ids": [1]}],
+    ],
+)
+def test_invalid_line_items_are_refused_without_a_write(server, client, value):
+    result = set_fact(server, field="line_items", value=value)
+
+    assert "error" in result
+    assert client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID) is None
+
+
+def test_a_statement_read_back_can_be_edited_and_resubmitted(server, client):
+    """The stored form carries explicit nulls for the optional numbers;
+    the tool schema must accept what the tools themselves return."""
+    created = set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+    )
+    returned = created["override"]["line_item_facts"]["line_items"]
+    assert returned[0]["quantity"] is None
+
+    item_schema = {
+        tool.name: tool.inputSchema
+        for tool in asyncio.run(server.list_tools())
+    }["set_receipt_fact"]["properties"]["value"]["items"]
+    for name in ("quantity", "unit_price"):
+        assert "null" in item_schema["properties"][name]["type"]
+
+    returned[0]["name"] = "BLOOM PEACH MANGO"
+    updated = set_fact(
+        server,
+        field="line_items",
+        value=returned,
+        reference="name corrected",
+        expected=1,
+    )
+    assert updated["action"] == "updated"
+    assert (
+        client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID).line_items[0][
+            "name"
+        ]
+        == "BLOOM PEACH MANGO"
+    )
+
+
+def test_a_failed_refresh_trigger_is_repaired_by_resending(
+    server, client, monkeypatch
+):
+    """Stating items is two writes. If the second (the summary timestamp
+    that makes the stream rewrite the rows) fails, the saved statement
+    must still be finishable by sending the same request again."""
+    client.upsert_receipt_summary(_summary_record())
+    real_touch = client.touch_receipt_summary_timestamp
+    calls = []
+
+    def flaky_touch(*args):
+        calls.append(args)
+        if len(calls) == 1:
+            raise RuntimeError("throughput exceeded")
+        return real_touch(*args)
+
+    monkeypatch.setattr(client, "touch_receipt_summary_timestamp", flaky_touch)
+    request = dict(
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+    )
+
+    first = set_fact(server, **request)
+    assert first["action"] == "created"
+    assert first["summary_rewritten"] is False
+    assert "throughput exceeded" in first["refresh_error"]
+    stamp = client.get_receipt_summary(IMAGE_ID, RECEIPT_ID)
+    assert stamp.timestamp_computed == "2026-01-01T00:00:00+00:00"
+
+    again = set_fact(server, **request)
+    assert again["action"] == "unchanged"
+    assert again["summary_rewritten"] is True
+    assert again["override"]["revision"] == 1
+    stamp = client.get_receipt_summary(IMAGE_ID, RECEIPT_ID)
+    assert stamp.timestamp_computed != "2026-01-01T00:00:00+00:00"
+
+
+def test_a_replayed_update_or_retraction_also_reaches_the_trigger(
+    server, client
+):
+    client.upsert_receipt_summary(_summary_record())
+    set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+    )
+    retract = dict(field="line_items", value=None, expected=1)
+
+    assert set_fact(server, **retract)["action"] == "retracted"
+    replay = set_fact(server, **retract)
+    assert replay["action"] == "unchanged"
+    assert replay["summary_rewritten"] is True
+    assert replay["override"]["revision"] == 2
+
+
+def test_a_different_statement_at_a_stale_revision_is_still_a_conflict(
+    server, client
+):
+    set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+    )
+    other = [{"name": "ONLY ITEM", "price": "3.38", "line_ids": [9]}]
+
+    created_again = set_fact(
+        server, field="line_items", value=other, reference="different"
+    )
+    assert "already exists" in created_again["error"]
+
+    set_fact(
+        server,
+        field="line_items",
+        value=other,
+        reference="corrected",
+        expected=1,
+    )
+    stale = set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+        expected=1,
+    )
+    assert "revision conflict" in stale["error"]

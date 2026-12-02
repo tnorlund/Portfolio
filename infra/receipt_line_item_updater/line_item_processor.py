@@ -17,6 +17,16 @@ stage extracts on PENDING sections too and records
 precision; gating production on VALID is what once limited coverage to
 hand-repaired receipts.
 
+OWNER-STATED ITEMS
+------------------
+A receipt whose ReceiptFactOverride states ``line_items`` is locked: this
+stage writes exactly the stated rows (``extractor_version ==
+"owner-stated-v1"``) and skips extraction, the worker comparison, re-OCR
+and refine. The override row is the only record of that ownership; the
+dev-to-prod mirror copies it, so this holds on every table. Every later trigger rewrites the same rows, so an unrelated
+label edit can no longer replace a hand-corrected receipt with the
+extractor's reading. See ``_write_owner_stated_line_items``.
+
 CONSISTENCY CHECKER
 -------------------
 The Mac worker now runs the same decoder on device and ships its rows with
@@ -148,11 +158,15 @@ from receipt_dynamo.data.shared_exceptions import (
     EntityAlreadyExistsError,
     EntityNotFoundError,
 )
+from receipt_dynamo.entities.receipt_fact_override import (
+    owner_stated_line_items,
+)
 from receipt_dynamo.entities.receipt_line_item import ReceiptLineItem
 from receipt_upload.line_items.geometry import (
     extract_items,
     items_boundary_extension_guard,
     propose_items_boundary_extension,
+    reconcile_detailed,
     reconcile_extracted_items,
 )
 from receipt_upload.line_items.provenance import (
@@ -188,9 +202,30 @@ def update_receipt_line_items(
     # (SQS retries the message; the rows stay as they are meanwhile).
     backfilled = backfill_line_item_merchants(image_id, receipt_id)
     try:
-        result = _recompute_receipt_line_items(
-            image_id, receipt_id, reocr_mechanism
-        )
+        for _attempt in range(_EXTRACTION_ATTEMPTS):
+            result = _recompute_receipt_line_items(
+                image_id, receipt_id, reocr_mechanism
+            )
+            if result.get("reason") in _OWNER_LOCKED_REASONS:
+                break
+            # The pass above read no statement before it extracted. If
+            # the owner stated the items while it ran, its delete/write
+            # (or its "no-items-zone" delete) just replaced the stated
+            # rows another pass had written; put them back.
+            stated = _write_owner_stated_line_items(image_id, receipt_id)
+            if stated is None:
+                break
+            if stated["reason"] in _OWNER_LOCKED_REASONS:
+                stated["superseded_extraction"] = True
+                result = stated
+                break
+            # Stated, then retracted while those rows were being put
+            # back: stale stated rows are stored, so extract again.
+        else:
+            raise RuntimeError(
+                f"line items for {image_id}:{receipt_id} kept changing "
+                "owner while being written"
+            )
         result["merchant_backfilled"] = backfilled
         item_count = result["items"]
         if not item_count:
@@ -287,6 +322,145 @@ def backfill_line_item_merchants(image_id: str, receipt_id: int) -> int:
     return stamped
 
 
+OWNER_STATED = "owner-stated"
+# The statement was retracted while its rows were being written: stale
+# stated rows are in the table and extraction must replace them.
+OWNER_RETRACTED = "owner-retracted"
+_OWNER_LOCKED_REASONS = frozenset({OWNER_STATED})
+# Bound on re-extraction when statements keep being retracted mid-pass.
+_EXTRACTION_ATTEMPTS = 3
+
+
+def _summary_context(
+    image_id: str, receipt_id: int
+) -> tuple[dict[str, Any] | None, str | None]:
+    """The printed figures and merchant the stated rows reconcile against."""
+    try:
+        record = dynamo_client.get_receipt_summary(image_id, receipt_id)
+    except EntityNotFoundError:
+        logger.info(
+            "no summary for %s:%d; owner-stated items are no-baseline",
+            image_id[:8],
+            receipt_id,
+        )
+        return None, None
+    inner = getattr(record, "summary", None)
+    if inner is None:
+        return None, None
+    return (
+        {
+            "subtotal": getattr(inner, "subtotal", None),
+            "grand_total": getattr(inner, "grand_total", None),
+            "tax": getattr(inner, "tax", None),
+        },
+        getattr(inner, "merchant_name", None),
+    )
+
+
+# A statement replaced while its rows were being written is written
+# again from the newer revision; this bounds the retries of one pass.
+_OWNER_STATED_WRITE_ATTEMPTS = 4
+
+
+def _write_owner_stated_line_items(
+    image_id: str, receipt_id: int
+) -> dict[str, Any] | None:
+    """Write the owner's stated line items, if any; None when none.
+
+    A ReceiptFactOverride that states ``line_items`` locks the receipt's
+    rows: this replaces whatever is stored (extractor rows, worker rows,
+    an earlier statement) with exactly the stated items. No re-OCR or
+    refine job is triggered: the owner already said what the items are,
+    so there is nothing for a better read to improve.
+
+    The stated rows are reconciled on their complete signed sum (a
+    stated discount is negative and counts), not through the extractor's
+    discount-subset search: that search exists to forgive a decoder that
+    may have double-counted a discount line, and applied to a statement
+    it would report ``match`` for items that do not add up. A stated set
+    that misses the printed subtotal is still written, and still shows
+    as near/mismatch on the worklist.
+
+    Revision fence: the override's compare-and-swap orders STATEMENTS,
+    not the row writes that follow them, so a pass that read revision N
+    could finish after a pass that wrote revision N+1 and leave N's rows
+    in place. After every write the override is read again; if its
+    revision moved, the rows are rewritten from the newer statement (or
+    handed back to the extractor when it was retracted).
+    """
+    if dynamo_client is None:
+        raise ValueError("DYNAMODB_TABLE_NAME environment variable not set")
+    override = dynamo_client.get_receipt_fact_override(image_id, receipt_id)
+    if override is None or override.line_items is None:
+        return None
+
+    for _attempt in range(_OWNER_STATED_WRITE_ATTEMPTS):
+        result = _put_owner_stated_line_items(image_id, receipt_id, override)
+        current = dynamo_client.get_receipt_fact_override(image_id, receipt_id)
+        if current is not None and current.revision == override.revision:
+            return result
+        logger.info(
+            "LINE_ITEM_OWNER_STATED %s:%d override moved from revision %d "
+            "while its rows were written; rewriting",
+            image_id[:8],
+            receipt_id,
+            override.revision,
+        )
+        if current is None or current.line_items is None:
+            # Retracted meanwhile: the extractor owns the rows again,
+            # and the rows just written belong to no statement. The
+            # caller must extract (again) rather than keep them.
+            return {**result, "reason": OWNER_RETRACTED}
+        override = current
+    # Still moving after every attempt: fail the message so SQS retries
+    # rather than acking rows of an unknown revision.
+    raise RuntimeError(
+        f"owner-stated line items for {image_id}:{receipt_id} kept "
+        "changing while being written"
+    )
+
+
+def _put_owner_stated_line_items(
+    image_id: str, receipt_id: int, override: Any
+) -> dict[str, Any]:
+    """Replace the receipt's rows with one revision's stated items."""
+    summary_dict, merchant = _summary_context(image_id, receipt_id)
+
+    recon = reconcile_detailed(
+        [{"price": float(it["price"])} for it in override.line_items],
+        summary_dict,
+    )
+    entities = owner_stated_line_items(
+        override,
+        merchant_name=merchant,
+        reconciliation_status=recon.status,
+        baseline_figures_agreeing=recon.baseline_figures_agreeing,
+    )
+    deleted = dynamo_client.delete_receipt_line_items_for_receipt(
+        image_id, receipt_id
+    )
+    if entities:
+        dynamo_client.add_receipt_line_items(entities)
+    logger.info(
+        "LINE_ITEM_OWNER_STATED %s:%d wrote %d stated items "
+        "(override revision %d, reconciliation %s)",
+        image_id[:8],
+        receipt_id,
+        len(entities or []),
+        override.revision,
+        recon.status,
+    )
+    return {
+        "items": len(entities or []),
+        "deleted": deleted,
+        "reason": OWNER_STATED,
+        "override_revision": override.revision,
+        "reconciliation": recon.status,
+        "baseline_source": recon.baseline_source,
+        "baseline_figures_agreeing": recon.baseline_figures_agreeing,
+    }
+
+
 def _recompute_receipt_line_items(
     image_id: str,
     receipt_id: int,
@@ -302,6 +476,13 @@ def _recompute_receipt_line_items(
     """
     if dynamo_client is None:
         raise ValueError("DYNAMODB_TABLE_NAME environment variable not set")
+
+    # The owner's stated line items outrank every extraction: when the
+    # receipt's fact override states them, they ARE the rows, on every
+    # regeneration, whatever the words or sections say.
+    stated = _write_owner_stated_line_items(image_id, receipt_id)
+    if stated is not None and stated["reason"] in _OWNER_LOCKED_REASONS:
+        return stated
 
     words = dynamo_client.list_receipt_words_from_receipt(image_id, receipt_id)
     sections = dynamo_client.get_receipt_sections_from_receipt(
