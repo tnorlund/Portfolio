@@ -283,6 +283,74 @@ GUARD_BANDS: list[tuple[str, list[str]]] = [
         ["BLOOM", "PEACH", "2", "OR", "MORE", "@", "2.50", "2.50"],
     ),
     ("unanchored_or_more_is_a_product", ["12", "OR", "MORE", "EGGS", "3.99"]),
+    # Short and alphanumeric names fail _name_is_real (digits stripped,
+    # fewer than three letters) and lost their item to the promo guard.
+    (
+        "promo_row_7up_is_a_product",
+        ["7UP", "2", "OR", "MORE", "@", "2.50", "2.50"],
+    ),
+    (
+        "promo_row_v8_is_a_product",
+        ["1", "V8", "2", "OR", "MORE", "@", "2.50", "2.50"],
+    ),
+    (
+        "promo_row_m_and_m_is_a_product",
+        ["M&M", "2", "OR", "MORE", "@", "2.50", "2.50"],
+    ),
+    (
+        "promo_row_wd40_is_a_product",
+        ["WD-40", "2", "OR", "MORE", "@", "2.50", "2.50"],
+    ),
+    (
+        "promo_row_non_ascii_name_is_a_product",
+        ["\u8336", "2", "OR", "MORE", "@", "2.50", "2.50"],
+    ),
+    # OCR spellings of the phrase itself
+    (
+        "multi_buy_promo_zero_in_more",
+        ["2.99", "EACH", "2", "OR", "M0RE", "@", "2.50", ".49", "-"],
+    ),
+    (
+        "multi_buy_promo_joined_or_more",
+        ["2.99", "EACH", "2", "ORMORE", "@", "2.50", ".49", "-"],
+    ),
+    (
+        "multi_buy_promo_joined_count_or",
+        ["2.99", "EACH", "2OR", "MORE", "@", "2.50", ".49", "-"],
+    ),
+    (
+        "multi_buy_promo_flagged_deal_price",
+        ["2.99", "EACH", "2", "OR", "MORE", "@", "2.50F"],
+    ),
+    # Unicode the two regex engines classify differently under \b / \s /
+    # \d: a combining accent after MORE, a superscript digit, the
+    # U+001C-1E separators, NBSP inside a token, and KELVIN SIGN (which
+    # Swift's String equality folds to "K"). The classifier is ASCII by
+    # construction, so both sides must give the same answer on each.
+    (
+        "multi_buy_unicode_combining_accent",
+        ["2.99", "EACH", "2", "OR", "MORE\u0301", "@", "2.50"],
+    ),
+    (
+        "multi_buy_unicode_superscript_digit",
+        ["2.99", "EACH", "2", "OR", "MORE\u00b2", "@", "2.50"],
+    ),
+    (
+        "multi_buy_unicode_info_separators",
+        ["2.99", "EACH\x1c2\x1dOR\x1eMORE", "@", "2.50"],
+    ),
+    (
+        "multi_buy_unicode_nbsp_in_token",
+        ["2.99", "EACH\u00a02", "OR", "MORE", "@", "2.50"],
+    ),
+    (
+        "multi_buy_unicode_kelvin_unit",
+        ["\u212aG", "2", "OR", "MORE", "@", "2.50"],
+    ),
+    (
+        "multi_buy_unicode_fullwidth_digit",
+        ["2.99", "EACH", "\uff12", "OR", "MORE", "@", "2.50"],
+    ),
     # WAS_PRICE_RE (already ported at #1313; pinned so it cannot regress)
     ("was_price_comparison", ["SALE", "2", "@", "$1.89,", "WAS:", "$3.59"]),
 ]

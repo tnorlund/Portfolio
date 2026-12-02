@@ -1139,36 +1139,96 @@ def is_for_deal_annotation(text: str) -> bool:
 # "<n> OR MORE" alone is not enough: the phrase must be anchored by a
 # leading BUY / EACH / EA or a trailing @ / AT / FOR / EACH / EA, which
 # is what separates the deal expression from a name that happens to end
-# in "OR MORE". ``0R`` is Vision's ``OR``; ``(a)`` is its ``@``.
-MULTI_BUY_PROMO_RE = re.compile(
-    r"\b(?:BUY|EACH|EA)\s+\d{1,2}\s+[O0]R\s+MORE\b"
-    r"(?:\s*(?:@|\(\s*a\s*\)|(?:AT|FOR|EACH|EA)\b))?"
-    r"|\b\d{1,2}\s+[O0]R\s+MORE\b\s*"
-    r"(?:@|\(\s*a\s*\)|(?:AT|FOR|EACH|EA)\b)",
-    re.IGNORECASE,
+# in "OR MORE". OCR tolerance is limited to what Vision does to this
+# phrase: ``0`` for ``O`` in OR and MORE ("0R", "M0RE"), a dropped space
+# on either side of OR ("2OR MORE", "2 ORMORE"), and ``(a)`` for ``@``.
+#
+# ASCII by construction. The pattern is matched against
+# ``_ascii_upper(text)`` and uses only literal classes -- no ``\b``,
+# ``\s``, ``\d`` and no IGNORECASE -- because those are exactly where
+# Python's ``re`` and the Swift port's Foundation regex disagree: a
+# combining accent after MORE, a superscript digit, and the U+001C-1E
+# separators each classified differently on the two sides, so one
+# decoder dropped a band the other kept. With explicit classes there is
+# nothing left for the engines to interpret.
+_AZ09 = "[A-Z0-9]"
+_MULTI_BUY_N_OR_MORE = rf"[0-9]{{1,2}}[ \t]*[O0]R[ \t]*M[O0]RE(?!{_AZ09})"
+_MULTI_BUY_TAIL = (
+    rf"[ \t]*(?:@|\([ \t]*A[ \t]*\)|(?:AT|FOR|EACH|EA)(?!{_AZ09}))"
 )
+MULTI_BUY_PROMO_RE = re.compile(
+    rf"(?<!{_AZ09})(?:BUY|EACH|EA)[ \t]+{_MULTI_BUY_N_OR_MORE}"
+    rf"(?:{_MULTI_BUY_TAIL})?"
+    rf"|(?<!{_AZ09}){_MULTI_BUY_N_OR_MORE}{_MULTI_BUY_TAIL}"
+)
+# Words that may stand beside the deal expression without naming a
+# product: the unit/flag vocabulary plus the promo's own words.
+MULTI_BUY_NOISE_WORDS = UNIT_WORDS | {"BUY", "AT", "FOR", "OR", "MORE"}
+# An amount with a fused taxability flag ("2.50F"): letters, but not a name.
+_MULTI_BUY_FLAGGED_AMOUNT_RE = re.compile(r"\$?-?[0-9]*[.,][0-9]{2}[TFNOAB]X?")
+_ASCII_UPPER = str.maketrans(
+    "abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+)
+
+
+def _ascii_upper(text: str) -> str:
+    """Uppercase a-z only (``str.upper`` rewrites non-ASCII, e.g. ß->SS)."""
+    return (text or "").translate(_ASCII_UPPER)
+
+
+def _is_ascii_alnum(ch: str) -> bool:
+    return "A" <= ch <= "Z" or "a" <= ch <= "z" or "0" <= ch <= "9"
+
+
+def _multi_buy_leftover_names_a_product(leftover: str) -> bool:
+    """Whether text beside a deal expression still names something.
+
+    ``_name_is_real`` is the wrong test here: it strips digits and wants
+    three letters, so ``7UP``, ``V8``, ``M&M`` and ``WD-40`` all read as
+    "no name" and a product row with the deal printed on its own band
+    lost its item. On an annotation band the bar is the other way round
+    -- ANY token that carries a letter and is not unit/promo vocabulary
+    or a flagged amount means a product is on the band. A non-ASCII
+    character counts as a letter, so a name in another script is never
+    mistaken for noise.
+
+    ``leftover`` is already ASCII-uppercased. Tokens split on the ASCII
+    space only, the one separator band text is joined with.
+    """
+    for token in leftover.split(" "):
+        if not any("A" <= ch <= "Z" or ord(ch) > 127 for ch in token):
+            continue  # amounts, counts, punctuation
+        if _MULTI_BUY_FLAGGED_AMOUNT_RE.fullmatch(token):
+            continue
+        start, end = 0, len(token)
+        while start < end and not (
+            _is_ascii_alnum(token[start]) or ord(token[start]) > 127
+        ):
+            start += 1
+        while end > start and not (
+            _is_ascii_alnum(token[end - 1]) or ord(token[end - 1]) > 127
+        ):
+            end -= 1
+        if token[start:end] not in MULTI_BUY_NOISE_WORDS:
+            return True
+    return False
 
 
 def is_multi_buy_promo_annotation(text: str) -> bool:
     """Whether band text is a "<n> OR MORE" multi-buy note, not a SKU.
 
-    Same leftover test as ``is_for_deal_annotation``: after removing the
-    deal expression, the amounts and the ``@``, no real product name may
-    remain. A product row with the deal glued onto its own band
-    (``BLOOM PEACH 2 OR MORE @ 2.50 2.50``) keeps its letters and stays
-    an item, as does any name that merely contains ``MORE``
-    (``S'MORES BAR 2.99``).
+    After removing the deal expression, nothing that names a product may
+    remain (``_multi_buy_leftover_names_a_product``). A product row with
+    the deal glued onto its own band (``BLOOM PEACH 2 OR MORE @ 2.50
+    2.50``, ``7UP 2 OR MORE @ 2.50 2.50``) stays an item, as does any
+    name that merely contains ``MORE`` (``S'MORES BAR 2.99``).
     """
-    t = re.sub(r"\s+", " ", (text or "").strip())
-    if not t:
-        return False
+    t = _ascii_upper(text)
     m = MULTI_BUY_PROMO_RE.search(t)
     if not m:
         return False
-    leftover = (t[: m.start()] + " " + t[m.end() :]).strip()
-    leftover = re.sub(r"[@$]|\d+(?:\.\d+)?", " ", leftover)
-    leftover = re.sub(r"\s+", " ", leftover).strip()
-    return not _name_is_real(leftover)
+    leftover = t[: m.start()] + " " + t[m.end() :]
+    return not _multi_buy_leftover_names_a_product(leftover)
 
 
 def _words_with_merged_priceless_bands(

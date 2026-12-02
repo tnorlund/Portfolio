@@ -95,6 +95,26 @@ def test_named_rate_context_does_not_prove_a_line_price(label: str) -> None:
     assert detect(zone=[name(label)]) is None
 
 
+@pytest.mark.parametrize(
+    "label",
+    [
+        "2 OR MORE AT",
+        "BUY 2 OR MORE",
+        "2 OR MORE EACH",
+        "EACH 2 OR MORE @",
+    ],
+)
+def test_multi_buy_promo_annotation_is_not_product_context(label: str) -> None:
+    # The surviving text of a "2.99 EACH 2 OR MORE @ 2.50" note is not
+    # evidence that a product lost its 2.50.
+    assert detect(zone=[name(label)]) is None
+
+
+def test_product_sharing_a_row_with_a_promo_note_remains_eligible() -> None:
+    assert detect(zone=[name("MILK")]) is not None
+    assert detect(zone=[name("MILK BUY 2 OR MORE")]) is not None
+
+
 @pytest.mark.parametrize("currency", ["$", "£", "€", "¥", "₹"])
 @pytest.mark.parametrize("label", ["WAS:", "REG.", "MILK WAS:"])
 def test_reference_prices_abstain_in_every_supported_currency(
