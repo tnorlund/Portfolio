@@ -283,6 +283,26 @@ GUARD_BANDS: list[tuple[str, list[str]]] = [
         ["BLOOM", "PEACH", "2", "OR", "MORE", "@", "2.50", "2.50"],
     ),
     ("unanchored_or_more_is_a_product", ["12", "OR", "MORE", "EGGS", "3.99"]),
+    # restore_leading_dot_amounts: a price printed without its leading
+    # zero (CVS 896da801 ".88T" / ".00T") is read on a named row ...
+    ("leading_dot_price_flagged", ["4X6", "PRINTS", ".88T"]),
+    ("leading_dot_price_bare", ["GUM", "MINT", ".99"]),
+    ("leading_dot_free_item", ["SUMMARY", "PRINT", ".00T"]),
+    ("leading_dot_split_flag", ["PHOTO", "PRINT", ".88", "T"]),
+    # ... and nowhere else: alone on its row it is a clipped figure (Home
+    # Depot ccfbeaca ".14"), before a minus it is a savings note, and one
+    # or three decimals is not money
+    ("leading_dot_alone_is_not_an_item", [".14"]),
+    ("leading_dot_before_minus_is_not_a_price", ["PROMO", "NOTE", ".49", "-"]),
+    ("leading_dot_one_decimal_is_not_a_price", ["BOLT", "ZINC", ".5"]),
+    # Dollar Tree 4bdefa9e: a clipped second price must not replace the
+    # real one; Michaels 2ab39193: a savings figure carries no sign
+    (
+        "leading_dot_after_a_real_price_is_not_the_price",
+        ["FLORAL", "PRNT", "1.25", ".25T"],
+    ),
+    ("leading_dot_on_a_discount_row_is_not_read", ["YOU", "SAVED", ".00"]),
+    ("leading_dot_three_decimals_is_not_a_price", ["WIRE", "GAUGE", ".125"]),
     # WAS_PRICE_RE (already ported at #1313; pinned so it cannot regress)
     ("was_price_comparison", ["SALE", "2", "@", "$1.89,", "WAS:", "$3.59"]),
 ]

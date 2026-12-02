@@ -326,24 +326,77 @@ def decode_blocks(ocr_receipt: dict, priors: dict) -> list[dict]:
     return items
 
 
-def _join_price_fragment_pair(left: str, right: str) -> str | None:
+# Join tiers for ``merge_price_fragments``. Every tier is trialled by
+# ``extract_items`` under the same cent-exact printed-total gate; the
+# tiers exist so a wider reading can never displace a narrower one that
+# already reconciled.
+PRICE_FRAGMENT_MAX_LEVEL = 2
+# Two cents glyphs plus the taxability flag a register prints after the
+# price: "50F" is the cents of "2.50F" once Vision splits it at the dot.
+_FRAGMENT_FLAG = r"(?:[TFNOAB]X?)?"
+# Vision's letter-for-digit confusions in a price: CVS 896da801 read
+# "2.50F" as "Z."+"50F" and ".00T" as "."+"OOT". Only the two observed
+# pairs -- a wider table is a wider way to coincide with the total.
+_GLYPH_DIGITS = str.maketrans("OoZz", "0022")
+_GLYPH_LEFT_RE = re.compile(r"(\$?)([\dOoZz]{0,2})[.,]")
+_GLYPH_RIGHT_RE = re.compile(rf"([\dOoZz]{{2}})({_FRAGMENT_FLAG})")
+
+
+def _join_price_fragment_pair(
+    left: str, right: str, level: int = 0, at_band_end: bool = False
+) -> str | None:
     """Join two OCR tokens into a two-decimal amount, or None.
 
-    Shapes: ``5.``+``79`` / ``5,``+``90`` (digits plus a separator, then
-    two cents digits) and ``5``+``.99`` (bare dollars then a leading-dot
-    cents token). ``)`` is not a decimal; ``5``+``1.``+``99`` is not a
-    special case -- ``1.``+``99`` may join to 1.99, and the receipt-level
-    gate in ``extract_items`` must reject that unless the printed total
-    then matches exactly.
+    Tier 0 shapes: ``5.``+``79`` / ``5,``+``90`` (digits plus a separator,
+    then two cents digits) and ``5``+``.99`` (bare dollars then a
+    leading-dot cents token). ``)`` is not a decimal; ``5``+``1.``+``99``
+    is not a special case -- ``1.``+``99`` may join to 1.99, and the
+    receipt-level gate in ``extract_items`` must reject that unless the
+    printed total then matches exactly.
+
+    Tier 1 adds what a flagged price column shatters into: the cents
+    token may keep its fused taxability flag (``2.``+``50F`` -> 2.50F),
+    and the dollars token may be the separator alone (``.``+``88T`` ->
+    .88T, a sub-dollar price printed without a leading zero). A lone
+    separator is punctuation almost everywhere else on a receipt, so that
+    shape is only read at the END of the band, where the price sits.
+
+    Tier 2 adds the ``O``->``0`` / ``Z``->``2`` glyph repair (``Z.``+
+    ``50F`` -> 2.50F, ``.``+``OOT`` -> .00T). It is a guess about what
+    was printed, so it is the last tier, band-end only, at most two
+    dollars glyphs, and never the unit ``OZ``. Nothing here decides that
+    the guess is right: the caller keeps it only when the printed total
+    then matches to the cent.
     """
     if re.fullmatch(r"\$?\d{1,4}[.,]", left) and re.fullmatch(r"\d{2}", right):
         return left.replace(",", ".") + right
     if re.fullmatch(r"\$?\d{1,4}", left) and re.fullmatch(r"\.\d{2}", right):
         return left + right
-    return None
+    if level < 1:
+        return None
+    flagged = rf"\d{{2}}{_FRAGMENT_FLAG}"
+    if re.fullmatch(r"\$?\d{1,4}[.,]", left) and re.fullmatch(flagged, right):
+        return left.replace(",", ".") + right
+    if not at_band_end:
+        return None
+    if re.fullmatch(r"\$?[.,]", left) and re.fullmatch(flagged, right):
+        return left.replace(",", ".") + right
+    if level < 2:
+        return None
+    lm = _GLYPH_LEFT_RE.fullmatch(left)
+    rm = _GLYPH_RIGHT_RE.fullmatch(right)
+    if not lm or not rm:
+        return None
+    dollars, cents = lm.group(2), rm.group(1)
+    if dollars.upper() == "OZ" or cents.upper() == "OZ":
+        return None
+    return (
+        f"{lm.group(1)}{dollars.translate(_GLYPH_DIGITS)}."
+        f"{cents.translate(_GLYPH_DIGITS)}{rm.group(2)}"
+    )
 
 
-def merge_price_fragments(words: list[dict]) -> list[dict]:
+def merge_price_fragments(words: list[dict], level: int = 0) -> list[dict]:
     """Concatenate OCR-shattered price fragments within a band.
 
     Vision splits some prices into adjacent tokens -- "1." + "99" for 1.99
@@ -355,10 +408,17 @@ def merge_price_fragments(words: list[dict]) -> list[dict]:
     alone: no geometry can recover a digit OCR never produced -- that
     class is the re-OCR trigger's job.
 
+    ``level`` widens the shapes (see ``_join_price_fragment_pair``):
+    1 reads a fused tax flag and a separator-only dollars token, 2 also
+    repairs ``O``/``Z`` read for ``0``/``2``. The default is the original
+    pure join.
+
     Ungated use in ``_zone_bands`` is forbidden: Costco ``5,``+``90``
     becomes a plausible 5.90 against truth 5.99. ``extract_items`` trials
     this merge and keeps it only on an exact printed-total match.
     """
+    from receipt_upload.line_items.geometry import PRICE_FRAGMENT_X_GAP
+
     if len(words) < 2:
         return words
     ws = sorted(words, key=lambda w: w["x"])
@@ -370,8 +430,13 @@ def merge_price_fragments(words: list[dict]) -> list[dict]:
             nxt = ws[i + 1]
             gap = nxt["x"] - w["x"]
             joined = (
-                _join_price_fragment_pair(w["text"], nxt["text"])
-                if 0 <= gap < 0.08
+                _join_price_fragment_pair(
+                    w["text"],
+                    nxt["text"],
+                    level=level,
+                    at_band_end=i + 2 == len(ws),
+                )
+                if 0 <= gap < PRICE_FRAGMENT_X_GAP
                 else None
             )
             if joined is not None:
@@ -419,10 +484,19 @@ def _zone_bands(ocr_receipt: dict) -> list[dict]:
     ``band_words`` also splits a glued two-row band (two right-column
     prices at distinct y) so each product reaches ``parse_band`` alone.
     """
-    from receipt_upload.line_items.geometry import band_words
+    from receipt_upload.line_items.geometry import (
+        band_words,
+        restore_leading_dot_amounts,
+    )
 
     zone = set(ocr_receipt["items_line_ids"])
-    words = [w for w in ocr_receipt["words"] if w["line_id"] in zone]
+    # A price printed without its leading zero (CVS ".88T") is restored
+    # here, once, before banding -- not in the amount gate, because the
+    # same token is the cents of a shattered "5"+".99" and only the row
+    # can tell the two apart.
+    words = restore_leading_dot_amounts(
+        [w for w in ocr_receipt["words"] if w["line_id"] in zone]
+    )
     out = []
     for band in band_words(words):
         # merge_price_fragments is deliberately NOT applied here: run

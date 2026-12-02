@@ -587,6 +587,101 @@ def strip_tax_flag(token: str) -> str:
     return match.group(1) if match else (token or "")
 
 
+# A price printed with no leading digit: CVS prints sub-dollar prices as
+# ".88T" and free items as ".00T" (image 896da801, "2 4X6 PRINTS .88T").
+# The amount gate requires a digit before the separator, so those rows
+# had no price at all and the item was lost. The shape is the whole
+# token: an optional "$"/"-", a dot, EXACTLY two digits and an optional
+# taxability flag. One decimal (".5"), three (".125"), a dotted word
+# (".COM") or a longer code (".88.1") is not money, and a comma is not
+# accepted -- ",49" is how Vision reads a stray mark before a number far
+# more often than it is a price.
+LEADING_DOT_AMOUNT_RE = re.compile(r"^(\$?-?)\.(\d{2})(\s*(?:[TFNOAB]X?)?)$")
+# Same x-gap merge_price_fragments joins across.
+PRICE_FRAGMENT_X_GAP = 0.08
+
+
+def restore_leading_dot_amounts(words: list[dict]) -> list[dict]:
+    """Give leading-dot prices their zero (".88T" -> "0.88T").
+
+    Applied to the zone's words once, before banding, so every reader
+    downstream (``band_words``, ``_line_amounts``, ``parse_band``) sees
+    an ordinary amount and none of them needs its own rule. This is a
+    pass over the rows rather than a change to the amount gate because
+    the token alone cannot say whether it is a price; its row can. A
+    token is restored only when all of these hold:
+
+    * it ends its band (a taxability flag may follow) -- a line price
+      sits in the right-hand column. CVS's ".49 -" savings note is
+      followed by its minus and stays unread;
+    * the rest of the band names something. A leading-dot figure alone
+      on its row is the tail of a clipped number, not an item: Home
+      Depot ccfbeaca ends its zone with a bare ".14" under a clipped
+      "023.48" subtotal, and reading it added a nameless 0.14 item to a
+      golden receipt;
+    * the token directly to its left is not a bare integer within the
+      fragment-join gap. Vision also shatters "5.99" into "5" + ".99";
+      there ".99" is the CENTS of a price, and reading it alone would
+      mint a 0.99 item where the receipt printed 5.99. That pair stays
+      priceless and ``merge_price_fragments`` recovers the whole price
+      under the printed-total gate as before.
+
+    * the band carries no other line price. Dollar Tree 4bdefa9e reads
+      "... 9X8 1.25 .25T": the ".25T" is the clipped tail of a second
+      "1.25T", and as the band's last amount it would have replaced the
+      real 1.25 with 0.25 (a ``match`` receipt became a ``mismatch``);
+    * the band is not a discount row. "YOU SAVED .00" and "20% Off
+      Wine/Sprt .50" (Michaels 2ab39193, Smith's a3e910b8) print a
+      saving whose sign the bare figure does not carry; reading it
+      would emit a positive-priced discount.
+
+    Words are copied, never mutated; with no candidate token the input
+    list is returned as is (the common case costs one regex per word).
+    """
+
+    def _restored(w: dict) -> Optional[str]:
+        m = LEADING_DOT_AMOUNT_RE.fullmatch((w.get("text") or "").strip())
+        return f"{m.group(1)}0.{m.group(2)}{m.group(3)}" if m else None
+
+    if not any(_restored(w) for w in words):
+        return words
+    restore: dict[tuple[int, int], str] = {}
+    for band in band_words(words):
+        row = sorted(band, key=lambda w: w["x"])
+        if any(is_line_price_word(w) for w in row) or DISCOUNT_WORD_RE.search(
+            " ".join(w["text"] for w in row).upper()
+        ):
+            continue
+        for i, w in enumerate(row):
+            text = _restored(w)
+            if text is None:
+                continue
+            if any(
+                not re.fullmatch(r"[TFNOAB]X?", (o.get("text") or "").strip())
+                for o in row[i + 1 :]
+            ):
+                continue
+            if not _name_is_real(" ".join(o["text"] for o in row[:i])):
+                continue
+            left = row[i - 1]
+            if (
+                re.fullmatch(r"\$?\d{1,4}", (left.get("text") or "").strip())
+                and w["x"] - left["x"] < PRICE_FRAGMENT_X_GAP
+            ):
+                continue
+            restore[(w["line_id"], w["word_id"])] = text
+    out: list[dict] = []
+    for w in words:
+        key = (w["line_id"], w["word_id"])
+        if key not in restore:
+            out.append(w)
+            continue
+        restored = dict(w)
+        restored["text"] = restore[key]
+        out.append(restored)
+    return out
+
+
 def is_line_price_word(word: dict) -> bool:
     """Whether a word is a two-decimal line price (not a weight/SKU).
 
@@ -1172,12 +1267,13 @@ def is_multi_buy_promo_annotation(text: str) -> bool:
 
 
 def _words_with_merged_priceless_bands(
-    words: list[dict], line_ids: set[int]
+    words: list[dict], line_ids: set[int], level: int = 0
 ) -> Optional[list[dict]]:
     """Join shattered prices in bands that have no two-decimal amount.
 
-    Local import: ``blocks`` pulls ``band_words`` from this module.
-    Returns None when no band changed so the caller can skip a retry.
+    ``level`` is ``merge_price_fragments``'s join tier. Local import:
+    ``blocks`` pulls ``band_words`` from this module. Returns None when
+    no band changed so the caller can skip a retry.
     """
     from receipt_upload.line_items.blocks import merge_price_fragments
 
@@ -1191,7 +1287,7 @@ def _words_with_merged_priceless_bands(
         if any(is_line_price_word(w) for w in band):
             rebuilt_zone.extend(band)
             continue
-        merged = merge_price_fragments(band)
+        merged = merge_price_fragments(band, level=level)
         if len(merged) != len(band):
             changed = True
         rebuilt_zone.extend(merged)
@@ -1223,6 +1319,12 @@ def extract_items(
     When a summary is present and the constrained decode is not already
     cent-exact against the printed total, shattered column prices
     (``5.``+``79``, ``5``+``.99``) are trial-merged in priceless bands.
+    The trial widens in tiers -- a fused tax flag or a dollars token
+    that is only the separator (``2.``+``50F``, ``.``+``88T``), then the
+    ``O``->``0`` / ``Z``->``2`` glyph repair (``Z.``+``50F``,
+    ``.``+``OOT``) -- and each tier ships under the same cent-exact
+    condition, so a repaired glyph is only ever kept when the printed
+    total proves the whole decode.
     A tolerant ``match`` (1% of baseline) is not enough to skip the
     retry: a missing ``$0.99`` beside a ``$100`` item is still a
     ``match``. The merged decode ships only on a cent-exact hit --
@@ -1230,6 +1332,7 @@ def extract_items(
     ≥$9 total.
     """
     from receipt_upload.line_items.blocks import (
+        PRICE_FRAGMENT_MAX_LEVEL,
         decode_band_blocks,
         load_default_priors,
     )
@@ -1250,30 +1353,42 @@ def extract_items(
     if before_exact:
         return constrained, False
 
-    merged_words = _words_with_merged_priceless_bands(words, line_ids)
-    if merged_words is None:
-        return constrained, False
-
-    merged_items = decode_band_blocks(
-        {"words": merged_words, "items_line_ids": sorted(line_ids)},
-        priors,
-        summary=summary,
-    )
-    merged_constrained = constrain_items_to_baseline(merged_items, summary)
-    after = reconcile_extracted_items(merged_constrained, summary)
-    # ``match`` is tolerant (max $0.02 or 1% of baseline). Costco
-    # ``5,``+``90`` → 5.90 can land inside that window on a ≥$9 total.
-    # Keep the merge only on a cent-exact printed-total hit. Do not
-    # require ``_constraint_guard`` status improvement: a tolerant
-    # ``match`` that is not cent-exact (missing $0.99 on a $100 ticket)
-    # must still be replaceable by the exact merged decode.
-    exact = (
-        after.item_sum is not None
-        and after.baseline is not None
-        and abs(after.item_sum - after.baseline) < 0.005
-    )
-    if exact:
-        return merged_constrained, False
+    # Join tiers run narrowest first and the first cent-exact one ships,
+    # so a wider tier can never displace a decode a narrower one already
+    # proved: tier 0 is the original pure join, tier 1 adds a fused tax
+    # flag and a lone-separator dollars token, tier 2 adds the O->0 /
+    # Z->2 glyph repair (see ``merge_price_fragments``).
+    tried: list[list[str]] = []
+    for level in range(PRICE_FRAGMENT_MAX_LEVEL + 1):
+        merged_words = _words_with_merged_priceless_bands(
+            words, line_ids, level=level
+        )
+        if merged_words is None:
+            continue
+        signature = [w["text"] for w in merged_words]
+        if signature in tried:
+            continue  # this tier joined nothing the last one did not
+        tried.append(signature)
+        merged_items = decode_band_blocks(
+            {"words": merged_words, "items_line_ids": sorted(line_ids)},
+            priors,
+            summary=summary,
+        )
+        merged_constrained = constrain_items_to_baseline(merged_items, summary)
+        after = reconcile_extracted_items(merged_constrained, summary)
+        # ``match`` is tolerant (max $0.02 or 1% of baseline). Costco
+        # ``5,``+``90`` → 5.90 can land inside that window on a ≥$9 total.
+        # Keep the merge only on a cent-exact printed-total hit. Do not
+        # require ``_constraint_guard`` status improvement: a tolerant
+        # ``match`` that is not cent-exact (missing $0.99 on a $100
+        # ticket) must still be replaceable by the exact merged decode.
+        exact = (
+            after.item_sum is not None
+            and after.baseline is not None
+            and abs(after.item_sum - after.baseline) < 0.005
+        )
+        if exact:
+            return merged_constrained, False
     return constrained, False
 
 
@@ -2235,6 +2350,7 @@ __all__ = [
     "DISCOUNT_WORDS",
     "DISCOUNT_WORD_RE",
     "FLAGGED_AMOUNT_RE",
+    "LEADING_DOT_AMOUNT_RE",
     "LEAD_QTY_RE",
     "MULTI_BUY_PROMO_RE",
     "NOISY_MONEY_RE",
@@ -2274,5 +2390,6 @@ __all__ = [
     "reconcile",
     "reconcile_detailed",
     "reconcile_extracted_items",
+    "restore_leading_dot_amounts",
     "strip_tax_flag",
 ]
