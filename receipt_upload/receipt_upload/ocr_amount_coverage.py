@@ -34,6 +34,7 @@ from receipt_upload.line_items.geometry import (
     estimate_skew,
     is_column_header_row,
     is_line_price_word,
+    is_multi_buy_promo_annotation,
     is_settlement_row,
     is_unit_rate_row,
     strip_tax_flag,
@@ -345,6 +346,7 @@ def _has_unpriced_name(
             re.IGNORECASE,
         )
         and not is_unit_rate_row(text, 0)
+        and not is_multi_buy_promo_annotation(text)
     )
 
 

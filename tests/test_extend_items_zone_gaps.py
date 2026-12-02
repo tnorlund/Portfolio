@@ -239,6 +239,43 @@ def test_discovery_fails_closed_without_a_price_column():
     assert cands == []
 
 
+def _promo_world_words():
+    """APPLES 3.00 + BANANAS 2.00 in ITEMS; then, unsectioned, a multi-buy
+    promo note whose deal price sits in the price column, and one row
+    further away the real MILK 2.50 the zone is missing."""
+    return [
+        _w(1, 1, "APPLES", 0.05, 0.10),
+        _w(1, 2, "3.00", 0.80, 0.10),
+        _w(2, 1, "BANANAS", 0.05, 0.15),
+        _w(2, 2, "2.00", 0.80, 0.15),
+        _w(3, 1, "2", 0.05, 0.20),
+        _w(3, 2, "OR", 0.10, 0.20),
+        _w(3, 3, "MORE", 0.18, 0.20),
+        _w(3, 4, "@", 0.30, 0.20),
+        _w(3, 5, "2.50", 0.80, 0.20),
+        _w(4, 1, "MILK", 0.05, 0.25),
+        _w(4, 2, "2.50", 0.80, 0.25),
+        _w(7, 1, "TOTAL", 0.05, 0.45),
+        _w(7, 2, "8.10", 0.80, 0.45),
+    ]
+
+
+def test_discovery_vetoes_multi_buy_promo_annotations():
+    """A promo note must not outrank the real item behind it.
+
+    With a 2.50 shortfall the nearer "2 OR MORE @ 2.50" used to be the
+    chosen candidate; the decoder discards that band, so validation
+    refused the extension and MILK was never proposed.
+    """
+    summary = {"subtotal": 7.50, "tax": 0.60, "grand_total": 8.10}
+    cands = discover_candidates(
+        _promo_world_words(), _world_sections(), summary, _ROWS, n_items=2
+    )
+
+    assert [c["lids"] for c in cands] == [[4]]
+    assert propose_extension(cands, 2.50, 7.50) == [4]
+
+
 def test_discovery_orders_candidates_nearest_first():
     cands = discover_candidates(
         _world_words(), _world_sections(), _SUMMARY, _ROWS, n_items=1

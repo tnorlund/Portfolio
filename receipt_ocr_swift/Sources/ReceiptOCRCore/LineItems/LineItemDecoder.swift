@@ -165,6 +165,32 @@ enum LineItemRegex {
             + "|\\bITEMS?\\s+IN\\s+TRANSACTION\\b",
         ci: true
     )
+    /// MULTI_BUY_PROMO_RE: multi-buy promo annotation. CVS prints, under
+    /// each product that earned the deal, "2.99 EACH 2 OR MORE @ 2.50
+    /// .49 -" (image 896da801); the charged price is already on the
+    /// product line, so none of the band's amounts is a line price and
+    /// the trailing ".49 -" is not a further discount. "<n> OR MORE" must
+    /// be anchored by a leading BUY / EACH / EA or a trailing @ / AT /
+    /// FOR / EACH / EA. OCR tolerance: `0` for `O` in OR and MORE, a
+    /// dropped space on either side of OR, `(a)` for `@`.
+    ///
+    /// ASCII by construction: matched against `asciiUpper(text)`, case
+    /// sensitive, literal classes only (no `\\b`, `\\s`, `\\d`), so this
+    /// and Python's `re` cannot disagree on Unicode word, space or digit
+    /// classification.
+    static let multiBuyPromo = Rx(
+        "(?<![A-Z0-9])(?:BUY|EACH|EA)[ \\t]+" + multiBuyNOrMore
+            + "(?:" + multiBuyTail + ")?"
+            + "|(?<![A-Z0-9])" + multiBuyNOrMore + multiBuyTail
+    )
+    private static let multiBuyNOrMore =
+        "[0-9]{1,2}[ \\t]*[O0]R[ \\t]*M[O0]RE(?![A-Z0-9])"
+    private static let multiBuyTail =
+        "[ \\t]*(?:@|\\([ \\t]*A[ \\t]*\\)|(?:AT|FOR|EACH|EA)(?![A-Z0-9]))"
+    /// _MULTI_BUY_FLAGGED_AMOUNT_RE (fullmatch): "2.50F" is not a name.
+    static let multiBuyFlaggedAmount = Rx(
+        "\\$?-?[0-9]*[.,][0-9]{2}[TFNOAB]X?"
+    )
     /// SKU_LIKE_RE
     static let skuLike = Rx("\\d{4,}")
     /// Amount fraction gate: r"\d[.,]\d{2}(?!\d)"
@@ -463,6 +489,88 @@ func isForDealAnnotation(_ text: String) -> Bool {
     leftover = LineItemRegex.whitespaceRun.sub(leftover, with: " ")
     leftover = pyStrip(leftover)
     return !nameIsReal(leftover)
+}
+
+/// MULTI_BUY_NOISE_WORDS: words that may stand beside the deal expression
+/// without naming a product.
+let multiBuyNoiseWords: Set<String> = unitWords.union(
+    ["BUY", "AT", "FOR", "OR", "MORE"]
+)
+
+/// Port of `geometry._ascii_upper`: uppercase a-z only. `uppercased()`
+/// rewrites non-ASCII text (ß -> SS) and would shift regex offsets.
+func asciiUpper(_ text: String) -> String {
+    var out = String.UnicodeScalarView()
+    for u in text.unicodeScalars {
+        if u.value >= 97, u.value <= 122, let up = Unicode.Scalar(u.value - 32)
+        {
+            out.append(up)
+        } else {
+            out.append(u)
+        }
+    }
+    return String(out)
+}
+
+/// Port of `geometry._multi_buy_leftover_names_a_product`. Works on
+/// Unicode scalars, as Python works on code points, so a combining mark
+/// or a non-BMP character cannot regroup tokens differently here. Any
+/// token that carries a letter (A-Z, or anything non-ASCII) and is not
+/// unit/promo vocabulary or a flagged amount names a product: `7UP`,
+/// `V8`, `M&M` and `WD-40` all fail `nameIsReal`, and a product row with
+/// the deal on its own band must keep its item.
+func multiBuyLeftoverNamesAProduct(_ leftover: String) -> Bool {
+    func isAlnum(_ v: UInt32) -> Bool {
+        (v >= 65 && v <= 90) || (v >= 97 && v <= 122) || (v >= 48 && v <= 57)
+    }
+    let tokens = leftover.unicodeScalars.split(
+        separator: " ", omittingEmptySubsequences: true
+    )
+    for token in tokens {
+        let scalars = Array(token)
+        if !scalars.contains(where: {
+            ($0.value >= 65 && $0.value <= 90) || $0.value > 127
+        }) {
+            continue  // amounts, counts, punctuation
+        }
+        var view = String.UnicodeScalarView()
+        view.append(contentsOf: scalars)
+        if LineItemRegex.multiBuyFlaggedAmount.fullMatch(String(view)) != nil {
+            continue
+        }
+        var start = 0
+        var end = scalars.count
+        while start < end,
+            !(isAlnum(scalars[start].value) || scalars[start].value > 127)
+        {
+            start += 1
+        }
+        while end > start,
+            !(isAlnum(scalars[end - 1].value) || scalars[end - 1].value > 127)
+        {
+            end -= 1
+        }
+        // Swift String equality is canonical equivalence (KELVIN SIGN + G
+        // equals "KG"); Python compares code points. A non-ASCII core is
+        // therefore never vocabulary, decided before the Set lookup.
+        if scalars[start..<end].contains(where: { $0.value > 127 }) {
+            return true
+        }
+        var core = String.UnicodeScalarView()
+        core.append(contentsOf: scalars[start..<end])
+        if !multiBuyNoiseWords.contains(String(core)) { return true }
+    }
+    return false
+}
+
+/// Port of `geometry.is_multi_buy_promo_annotation`: a "<n> OR MORE"
+/// multi-buy note with nothing beside it that names a product.
+func isMultiBuyPromoAnnotation(_ text: String) -> Bool {
+    let t = asciiUpper(text)
+    guard let m = LineItemRegex.multiBuyPromo.search(t) else { return false }
+    let ns = t as NSString
+    let leftover = ns.substring(to: m.start) + " " + ns.substring(from: m.end)
+    return !multiBuyLeftoverNamesAProduct(leftover)
 }
 
 /// Port of `blocks._sku_dominated` (decode_band_blocks variant).
@@ -1102,12 +1210,15 @@ func decodeBandBlocks(
         // Settlement / WAS / SALE-PRICE bands are never items; strip
         // amounts before the settlement test so "CHANGE 0.00" reduces to
         // its vocabulary.
+        // Multi-buy promo notes ("2.99 EACH 2 OR MORE @ 2.50
+        // .49 -") sit under the product they describe and carry no price.
         let bare = pyStrip(LineItemRegex.amountStrip.sub(text, with: " "))
         if isSettlementRow(bare)
             || LineItemRegex.wasPrice.hasMatch(text)
             || LineItemRegex.salePrice.hasMatch(text)
             || LineItemRegex.nonProductNote.hasMatch(text)
             || isUnitRateRow(text, nAmounts: bands[idx].amounts.count)
+            || isMultiBuyPromoAnnotation(text)
         {
             bands[idx].role = "OUTSIDE"
             continue

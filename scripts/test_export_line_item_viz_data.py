@@ -85,6 +85,32 @@ def test_band_annotations_match_roles_from_production_decoder():
         ]
 
 
+def test_multi_buy_promo_bands_export_the_decoders_role():
+    """The golden fixture has no promo band, so the test above cannot see
+    this guard. The CVS 896da801 zone has two; both must export OUTSIDE
+    with a guard reason, exactly as the decoder classifies them."""
+    receipt = json.loads(
+        (
+            Path(__file__).resolve().parents[1]
+            / "receipt_upload/tests/fixtures/multi_buy_promo_zone.json"
+        ).read_text()
+    )
+    priors = blocks.load_default_priors()
+    bands = blocks._zone_bands(receipt)
+    with patch.object(blocks, "_zone_bands", return_value=bands):
+        blocks.decode_band_blocks(receipt, priors)
+    annotated = export.annotate_bands(receipt, priors)
+
+    assert [band["role"] for band in bands] == [
+        band["role"] for band in annotated
+    ]
+    promo = [band for band in annotated if "OR MORE" in band["text"]]
+    assert len(promo) == 2
+    assert {(band["role"], band["guard"]) for band in promo} == {
+        ("OUTSIDE", "non_product_note")
+    }
+
+
 def test_offline_refresh_rejects_stale_geometry():
     payload, fixture, golden, priors = inputs()
     payload = copy.deepcopy(payload)
