@@ -51,6 +51,7 @@ from receipt_upload.line_items.blocks import (
     should_reocr_items_zone,
 )
 from receipt_upload.line_items.geometry import (
+    _repair_token_class,
     extract_items,
     reconcile_extracted_items,
 )
@@ -234,6 +235,25 @@ _ROW_RULE_REFUSALS = [
     (["TOMATOES"], ["5", ".", "99T"], 0.99),
     (["TOMATOES"], ["\u22125", ".", "99T"], 0.99),
     (["BLOOM"], ["Z", ".", "50F"], 0.50),
+    # #1770 round 3: currency-wrapped figures, digits of scripts nobody
+    # listed, wrappers and credit markers. The token rule is an
+    # allow-list now, so none of these needs to be known in advance.
+    (["TOMATOES"], ["US$5", ".99T"], 0.99),
+    (["TOMATOES"], ["CAD$5", ".99T"], 0.99),
+    (["TOMATOES"], ["\u096b", ".99T"], 0.99),  # Devanagari five
+    (["TOMATOES"], ["\u09eb", ".99T"], 0.99),  # Bengali five
+    (["TOMATOES"], ["\u0e55", ".99T"], 0.99),  # Thai five
+    (["TOMATOES"], ["\u4e94", ".99T"], 0.99),  # CJK numeral five
+    (["TOMATOES"], ["\u2164", ".99T"], 0.99),  # Roman numeral five
+    (["TOMATOES"], ["\u2464", ".99T"], 0.99),  # circled five
+    (["TOMATOES"], ["'5'", ".99T"], 0.99),
+    (["TOMATOES"], ["(5)", ".99T"], 0.99),
+    (["TOMATOES"], ["+5", ".99T"], 0.99),
+    (["TOMATOES"], ["5CR", ".99T"], 0.99),
+    (["TOMATOES"], ["USD", ".99T"], 0.99),
+    (["TOMATOES"], ["ZCR", ".99T"], 0.99),
+    (["TOMATOES"], ["Z/", ".99T"], 0.99),
+    (["INTEREST"], ["%", ".88"], 0.88),
     # a symbol is not a product name
     (["\u20ac"], [".88"], 0.88),
     (["\u2212"], [".88"], 0.88),
@@ -403,6 +423,242 @@ def test_zero_valued_repair_needs_independent_evidence() -> None:
         W(2, 3, ".00T", 0.30, 0.40),
     ]
     assert _prices(off, exact) == [2.50, 3.00]
+
+
+# Signs and prefixes before a join that carries its own dollars. The
+# first is the round-3 reproduction: "-$" was not a sign token and the
+# prefix check was skipped for own-dollars joins, so a positive,
+# non-discount 2.50 shipped for a return.
+_JOIN_PREFIX_REFUSALS = [
+    (["RETURNED", "GUM"], ["-$", "2.", "50F"], 2.50),
+    (["RETURNED", "GUM"], ["$-", "2.", "50F"], 2.50),
+    (["RETURNED", "GUM"], ["\u2212\u20ac", "2.", "50F"], 2.50),
+    (["RETURNED", "GUM"], ["-1", "2.", "50F"], 2.50),
+    (["RETURNED", "GUM"], ["(", "2.", "50F"], 2.50),
+    (["GUM", "MINT"], ["12", "2.", "50F"], 2.50),
+    (["GUM", "MINT"], ["US$", "Z.", "50F"], 2.50),
+    (["GUM", "MINT"], ["\u096b", "2.", "50F"], 2.50),
+    (["RETURNED", "EGGS"], ["-", "5.", "79"], 5.79),  # original join too
+    (["RETURNED", "EGGS"], ["-$", "5.", "79"], 5.79),
+    (["RETURNED", "EGGS"], ["$", "5", ".99"], 5.99),
+    # a foreign character anywhere left of the price refuses the band
+    (["EGGS", "\u096b", "LARGE"], ["5.", "79"], 5.79),
+    (["\u22125", "EGGS", "LARGE"], ["2.", "50F"], 2.50),
+]
+
+
+@pytest.mark.parametrize("name,price,value", _JOIN_PREFIX_REFUSALS)
+def test_join_refuses_a_sign_or_prefix_at_every_tier(
+    name: list[str], price: list[str], value: float
+) -> None:
+    words = _ANCHOR + _row(1, 0.50, name, price)
+
+    assert _prices(words, {"subtotal": round(3.00 + value, 2)}) == [3.00]
+
+
+@pytest.mark.parametrize(
+    "token,kind",
+    [
+        ("TOMATOES", "name"),
+        ("7UP", "name"),
+        ("WD-40", "name"),
+        ("M&M", "name"),
+        ("S'MORES", "name"),
+        ("4X6", "name"),
+        ("DR.", "name"),
+        ("CAF\u00c9", "name"),
+        ("\u8336", "name"),
+        ("\u4e09\u30c4\u77e2", "name"),  # a CJK numeral inside a name
+        ("EA", "noise"),
+        ("LB", "noise"),
+        ("T", "noise"),
+        (".05", "cents"),
+        ("Z", "glyph"),
+        ("O", "glyph"),  # a flag letter, but it could be a zero
+        ("1O", "glyph"),
+        ("1ZZ", "glyph"),
+        ("12Z", "glyph"),
+        ("5", "other"),
+        ("-5", "other"),
+        ("5-", "other"),
+        ("-", "other"),
+        ("$5", "other"),
+        ("US$5", "other"),
+        ("-$", "other"),
+        ("(5.00)", "other"),
+        ("'5'", "other"),
+        ("Z/", "other"),
+        ("%", "other"),
+        ("*", "other"),
+        ("5CR", "other"),
+        ("CR", "other"),
+        ("USD", "other"),
+        ("USDZ", "other"),
+        ("USDCR", "other"),
+        ("ZCR", "other"),
+        ("\u4e94", "other"),  # CJK five on its own
+        ("", "other"),
+        ("\u22125", "foreign"),
+        ("\u20ac5", "foreign"),
+        ("\uff15", "foreign"),
+        ("\u096b", "foreign"),
+        ("\u00b2", "foreign"),
+        ("5\u00a0", "foreign"),
+        ("GUM\u200b", "foreign"),
+        ("\u2164", "foreign"),
+    ],
+)
+def test_repair_token_class(token: str, kind: str) -> None:
+    assert _repair_token_class(token) == kind
+
+
+# --- adversarial sweep -----------------------------------------------------
+# A compact version of the sweep run while writing the allow-list (the
+# full product, 9.2 million band x tier checks, shipped no repair). Every
+# prefix is built from a sign, a currency symbol, a digit in some script
+# and a wrapper, attached as one token or split into several, and placed
+# between a real name and each repair shape. The claim under test is the
+# closed one: NO such prefix lets any tier repair the band.
+_SWEEP_SIGNS = ["", "-", "\u2212", "\u2013", "\uff0d", "+"]
+_SWEEP_CURRENCY = ["", "$", "US$", "\u00a3", "\u20ac", "\uff04", "USD"]
+_SWEEP_DIGITS = [
+    "",
+    "5",
+    "12",
+    "\uff15",
+    "\u0665",
+    "\u096b",
+    "\u0e55",
+    "\u00b2",
+    "\u2164",
+    "\u4e94",
+    "Z",
+    "1O",
+]
+_SWEEP_WRAPPERS = [
+    "{}",
+    "({})",
+    "{}-",
+    "{}CR",
+    "'{}'",
+    "{}/",
+    "{}\u00a0",
+    "*{}",
+]
+_SWEEP_SHAPES = [
+    ("supplies", [".99T"]),
+    ("supplies", [".", "99T"]),
+    ("own", ["2.", "50F"]),
+    ("own", ["Z.", "50F"]),
+    ("own", ["5.", "79"]),
+    ("supplies", [".", "OOT"]),
+    ("supplies", [".00T"]),
+]
+
+
+def _sweep_prefixes():
+    seen = set()
+    for sign in _SWEEP_SIGNS:
+        for currency in _SWEEP_CURRENCY:
+            for digits in _SWEEP_DIGITS:
+                if not (sign or currency or digits):
+                    continue
+                for wrapper in _SWEEP_WRAPPERS:
+                    parts = [p for p in (sign, currency, digits) if p]
+                    for tokens in (
+                        (wrapper.format(sign + currency + digits),),
+                        (wrapper.format(currency + sign + digits),),
+                        (wrapper.format(parts[0]), *parts[1:]),
+                    ):
+                        if tokens not in seen:
+                            seen.add(tokens)
+                            yield tokens
+
+
+def _is_size_exception(tokens: tuple[str, ...], kind: str) -> bool:
+    """The one prefix the rule accepts by design: an ASCII-alphanumeric
+    O/Z token directly before a join that carries its own dollars (the
+    real CVS row is "... 1ZZ 2. 50F")."""
+    token = tokens[0]
+    return (
+        kind == "own"
+        and len(tokens) == 1
+        and token.isascii()
+        and token.isalnum()
+        and _repair_token_class(token) == "glyph"
+    )
+
+
+def test_adversarial_prefixes_never_let_a_tier_repair_the_band() -> None:
+    checked = shipped_by_design = 0
+    for tokens in _sweep_prefixes():
+        for kind, price in _SWEEP_SHAPES:
+            band = [W(1, 1, "TOMATOES", 0.05, 0.50)]
+            x0 = 0.70 - 0.04 * len(tokens)
+            band += [
+                W(1, 2 + i, t, x0 + 0.04 * i, 0.50)
+                for i, t in enumerate(tokens)
+            ]
+            band += [
+                W(1, 20 + i, t, 0.70 + 0.04 * i, 0.50)
+                for i, t in enumerate(price)
+            ]
+            for level in range(4):
+                for zero_only in (False, True):
+                    checked += 1
+                    _, repaired = repair_priceless_band(
+                        band, level, col_x=0.70, zero_only=zero_only
+                    )
+                    if repaired and _is_size_exception(tokens, kind):
+                        shipped_by_design += 1
+                        continue
+                    assert not repaired, (tokens, price, level, zero_only)
+    # The sweep really ran, and the control really repairs: without a
+    # prefix every shape is read at its tier.
+    assert checked > 100_000
+    assert shipped_by_design > 0
+    for _, price in _SWEEP_SHAPES:
+        band = [W(1, 1, "TOMATOES", 0.05, 0.50)] + [
+            W(1, 20 + i, t, 0.70 + 0.04 * i, 0.50) for i, t in enumerate(price)
+        ]
+        assert any(
+            repair_priceless_band(band, 3, col_x=0.70, zero_only=z)[1]
+            for z in (False, True)
+        ), price
+
+
+def test_adversarial_prefixes_end_to_end() -> None:
+    """The same claim through ``extract_items``, on a sample, with the
+    subtotal that makes each phantom fit exactly."""
+    values = {
+        (".99T",): 0.99,
+        (".", "99T"): 0.99,
+        ("2.", "50F"): 2.50,
+        ("Z.", "50F"): 2.50,
+        ("5.", "79"): 5.79,
+        (".", "OOT"): 0.00,
+        (".00T",): 0.00,
+    }
+    sample = [t for i, t in enumerate(_sweep_prefixes()) if i % 37 == 0]
+    assert len(sample) > 50
+    for tokens in sample:
+        for kind, price in _SWEEP_SHAPES:
+            if _is_size_exception(tokens, kind):
+                continue
+            words = _ANCHOR + _row(1, 0.50, ["TOMATOES", *tokens], price)
+            # keep the price tokens in the anchor's price column
+            for w in words:
+                if w["line_id"] == 1 and w["text"] in price:
+                    w["x"] = 0.70 + 0.04 * price.index(w["text"])
+            for i, t in enumerate(tokens):
+                words[len(_ANCHOR) + 1 + i]["x"] = 0.70 - 0.04 * (
+                    len(tokens) - i
+                )
+            subtotal = round(3.00 + values[tuple(price)], 2)
+            assert _prices(words, {"subtotal": subtotal}) == [3.00], (
+                tokens,
+                price,
+            )
 
 
 def test_free_row_pass_does_not_read_cents_after_an_integer() -> None:

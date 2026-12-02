@@ -530,17 +530,6 @@ private let nonLetterRanges: [ClosedRange<UInt32>] = [
     0x06F0...0x06F9, 0x2000...0x20CF, 0x2190...0x23FF, 0xFE50...0xFE6F,
     0xFF00...0xFF20, 0xFF3B...0xFF40, 0xFF5B...0xFF65, 0xFFE0...0xFFEE,
 ]
-/// _SIGN_CHARS: minus and dash forms OCR returns for a sign.
-private let signScalars: Set<UInt32> = [
-    0x2D, 0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xFE63,
-    0xFF0D,
-]
-/// _NON_ASCII_DIGIT_RANGES
-private let nonAsciiDigitRanges: [ClosedRange<UInt32>] = [
-    0x00B2...0x00B3, 0x00B9...0x00B9, 0x0660...0x0669, 0x06F0...0x06F9,
-    0x2070...0x2079, 0x2080...0x2089, 0xFF10...0xFF19,
-]
-
 private func isAsciiLetter(_ v: UInt32) -> Bool {
     (v >= 65 && v <= 90) || (v >= 97 && v <= 122)
 }
@@ -549,58 +538,103 @@ private func isAsciiAlnum(_ v: UInt32) -> Bool {
     isAsciiLetter(v) || (v >= 48 && v <= 57)
 }
 
-/// _CURRENCY_CHARS
-private func isCurrencyScalar(_ v: UInt32) -> Bool {
-    v == 0x24 || (v >= 0xA2 && v <= 0xA5) || v == 0xFF04 || v == 0xFFE0
-        || v == 0xFFE1 || v == 0xFFE5 || v == 0xFFE6
-        || (v >= 0x20A0 && v <= 0x20CF)
-}
-
-/// _PRICE_GLYPHS: O o Z z
-private func isPriceGlyph(_ v: UInt32) -> Bool {
-    v == 79 || v == 111 || v == 90 || v == 122
-}
-
 /// Port of `geometry._is_name_char`.
 func isNameChar(_ v: UInt32) -> Bool {
     if v < 128 { return isAsciiLetter(v) }
     return !nonLetterRanges.contains { $0.contains(v) }
 }
 
-/// Port of `geometry._is_price_like_token`: no name content beyond the
-/// O/Z digit confusions. Never a name anchor.
-func isPriceLikeToken(_ token: String) -> Bool {
-    token.unicodeScalars.allSatisfy {
-        isPriceGlyph($0.value) || !isNameChar($0.value)
+// MARK: - Tokens beside a repaired price (geometry._repair_token_class)
+
+/// _REPAIR_LETTER_RANGES: non-ASCII letters that may be part of a product
+/// name. An allow-list of explicit letter ranges, identical in Python, so
+/// a digit, sign or currency symbol of any script is never a letter here.
+private let repairLetterRanges: [ClosedRange<UInt32>] = [
+    0x00C0...0x00D6, 0x00D8...0x00F6, 0x00F8...0x024F, 0x0300...0x036F,
+    0x0391...0x03A9, 0x03B1...0x03C9, 0x0400...0x045F, 0x05D0...0x05EA,
+    0x0621...0x064A, 0x0904...0x0939, 0x0E01...0x0E30, 0x3041...0x3096,
+    0x30A1...0x30FA, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xAC00...0xD7A3,
+]
+/// _REPAIR_NAME_PUNCT: & ' - . /
+private let repairNamePunct: Set<UInt32> = [0x26, 0x27, 0x2D, 0x2E, 0x2F]
+/// _REPAIR_CJK_NUMERALS
+private let repairCjkNumerals: Set<UInt32> = [
+    0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D,
+    0x5341, 0x767E, 0x5343, 0x4E07, 0x842C, 0x5104, 0x96F6, 0x4E24, 0x5169,
+    0x58F1, 0x5F10, 0x53C2,
+]
+/// _REPAIR_MONEY_WORDS, as ASCII code units.
+private let repairMoneyWords: [[UInt32]] = [
+    "CR", "USD", "CAD", "EUR", "GBP", "JPY", "MXN", "AUD",
+].map { $0.unicodeScalars.map(\.value) }
+
+private func isRepairLetter(_ v: UInt32) -> Bool {
+    if v < 128 { return isAsciiLetter(v) }
+    return repairLetterRanges.contains { $0.contains(v) }
+}
+
+private func isRepairAlnum(_ v: UInt32) -> Bool {
+    (v >= 48 && v <= 57) || isRepairLetter(v)
+}
+
+/// Port of `geometry._spells_money_words`.
+private func spellsMoneyWords(_ letters: [UInt32]) -> Bool {
+    if letters.isEmpty { return false }
+    var reachable = [Bool](repeating: false, count: letters.count + 1)
+    reachable[0] = true
+    for end in 1...letters.count {
+        reachable[end] = repairMoneyWords.contains { word in
+            end >= word.count && reachable[end - word.count]
+                && Array(letters[(end - word.count)..<end]) == word
+        }
     }
+    return reachable[letters.count]
 }
 
-/// Port of `geometry._is_sign_token`.
-func isSignToken(_ token: String) -> Bool {
-    !token.unicodeScalars.isEmpty
-        && token.unicodeScalars.allSatisfy { signScalars.contains($0.value) }
+/// Classes of `geometry._repair_token_class`.
+enum RepairTokenClass {
+    case foreign, cents, other, glyph, noise, name
 }
 
-/// Port of `geometry._is_monetary_prefix_token`: a sign on its own, or --
-/// once signs and currency symbols come off -- something that starts
-/// with a digit (any script) or an O/Z glyph.
-func isMonetaryPrefixToken(_ token: String) -> Bool {
+/// Port of `geometry._repair_token_class`: classify one token standing
+/// left of a repaired price. An allow-list -- a token is a `name` only
+/// when every character and its position is positively accounted for, so
+/// a token nobody anticipated is `other` and refuses the repair.
+func repairTokenClass(_ token: String) -> RepairTokenClass {
     let all = token.unicodeScalars.map(\.value)
-    if all.isEmpty || !isPriceLikeToken(token) { return false }
-    var lo = 0
-    var hi = all.count
-    while lo < hi, signScalars.contains(all[lo]) || isCurrencyScalar(all[lo]) {
-        lo += 1
+    if all.isEmpty { return .other }
+    if all.contains(where: { $0 > 127 && !isRepairLetter($0) }) {
+        return .foreign
     }
-    while hi > lo,
-        signScalars.contains(all[hi - 1]) || isCurrencyScalar(all[hi - 1])
-    {
-        hi -= 1
+    func isDigit(_ v: UInt32) -> Bool { v >= 48 && v <= 57 }
+    if all.count == 3, all[0] == 0x2E, isDigit(all[1]), isDigit(all[2]) {
+        return .cents
     }
-    if lo == hi { return all.contains { signScalars.contains($0) } }
-    let first = all[lo]
-    return (first >= 48 && first <= 57) || isPriceGlyph(first)
-        || nonAsciiDigitRanges.contains { $0.contains(first) }
+    let body =
+        all.count > 1 && all[all.count - 1] == 0x2E
+        ? Array(all.dropLast()) : all
+    for (i, v) in body.enumerated() {
+        if isRepairAlnum(v) { continue }
+        if !repairNamePunct.contains(v) || i == 0 || i == body.count - 1
+            || !isRepairAlnum(body[i - 1]) || !isRepairAlnum(body[i + 1])
+        {
+            return .other
+        }
+    }
+    // Uppercase a-z only, as Python's _ascii_upper does.
+    let letters = all.filter {
+        isRepairLetter($0) && !repairCjkNumerals.contains($0)
+    }.map { ($0 >= 97 && $0 <= 122) ? $0 - 32 : $0 }
+    if letters.isEmpty { return .other }
+    let core = letters.filter { $0 != 79 && $0 != 90 }  // O, Z
+    if core.isEmpty { return .glyph }
+    if spellsMoneyWords(core) { return .other }
+    if all.allSatisfy(isAsciiLetter) {
+        var view = String.UnicodeScalarView()
+        for v in letters { if let u = Unicode.Scalar(v) { view.append(u) } }
+        if multiBuyNoiseWords.contains(String(view)) { return .noise }
+    }
+    return .name
 }
 
 /// Port of `geometry._token_names_a_product`: whether one

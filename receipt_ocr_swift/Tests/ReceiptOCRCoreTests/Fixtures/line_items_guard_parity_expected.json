@@ -10098,6 +10098,2658 @@
   ]
  },
  {
+  "case": "refuse_cents_after_us_dollars",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "US$5",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_free_row_after_us_dollars",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "US$5",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".00T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.0,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_devanagari",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "\u096b",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_bengali",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "\u09eb",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_thai_digit",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "\u0e55",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_cjk_numeral",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "\u4e94",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_roman_numeral",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "\u2164",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_circled_digit",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "\u2464",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_quoted_digit",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "'5'",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_credit_marker",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "5CR",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_currency_code",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "USD",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_glyph_credit",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "ZCR",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_wrapped_glyph",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "Z/",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_percent",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "INTEREST",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "%",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".88",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.88,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_parenthesized",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "(5)",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_cents_after_plus",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "+5",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_join_after_currency_sign",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "RETURNED",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "GUM",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "-$",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "2.",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 5,
+    "text": "50F",
+    "x": 0.7799999999999999,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 5.5,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_join_after_sign_currency",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "RETURNED",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "GUM",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "$-",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "2.",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 5,
+    "text": "50F",
+    "x": 0.7799999999999999,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 5.5,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_join_after_unicode_currency_sign",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "RETURNED",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "GUM",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "\u2212\u20ac",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "2.",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 5,
+    "text": "50F",
+    "x": 0.7799999999999999,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 5.5,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_join_after_negative_integer",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "RETURNED",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "GUM",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "-1",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "2.",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 5,
+    "text": "50F",
+    "x": 0.7799999999999999,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 5.5,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_join_after_bare_integer",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "12",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "2.",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 5,
+    "text": "50F",
+    "x": 0.7799999999999999,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 5.5,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_glyph_join_after_currency",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "US$",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "Z.",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 5,
+    "text": "50F",
+    "x": 0.7799999999999999,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 5.5,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_original_join_after_sign",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "RETURNED",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "EGGS",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "-",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "5.",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 5,
+    "text": "79",
+    "x": 0.7799999999999999,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 8.79,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_original_join_after_currency_sign",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "RETURNED",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "EGGS",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "-$",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "5.",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 5,
+    "text": "79",
+    "x": 0.7799999999999999,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 8.79,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_original_join_with_devanagari_on_band",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "EGGS",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "\u096b",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "LARGE",
+    "x": 0.25,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "5.",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 5,
+    "text": "79",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 8.79,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "refuse_free_row_after_currency_sign",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "FREE",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "SAMPLE",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "-$",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": ".",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 5,
+    "text": "OOT",
+    "x": 0.7799999999999999,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.0,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "gated_unit_word_before_price",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "EA",
+    "x": 0.25,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": ".99",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "GUM MINT EA",
+    "price": 0.99,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "gated_cents_token_before_price",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "CRV",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": ".05",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "$.05",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.05,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "CRV .05",
+    "price": 0.05,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "gated_sku_before_name",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "99980",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "DEPOSIT",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".10",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "F",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.1,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "99980 DEPOSIT",
+    "price": 0.1,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "gated_accented_name",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "CAF\u00c9",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": ".99",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "CAF\u00c9",
+    "price": 0.99,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "gated_cjk_numeral_inside_name",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "\u4e09\u30c4\u77e2",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": ".99",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "\u4e09\u30c4\u77e2",
+    "price": 0.99,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": "low",
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "case": "gated_abbreviated_name",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "DR.",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "PEPPER",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": ".99",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.99,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "DR. PEPPER",
+    "price": 0.99,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ]
+ },
+ {
   "case": "refuse_leading_dot_alone",
   "words": [
    {

@@ -90,34 +90,47 @@ func joinNewShape(
         + glyphDigits(cents) + (rm.group(2) ?? "")
 }
 
-/// Port of `blocks._row_context_allows_price`. `row` is the band x-sorted
-/// and `start` the index of the first price token. The repaired price
-/// must follow a product name (price-like tokens are stepped over before
-/// the anchor is chosen), sit in the zone's price column when there is
-/// one, not follow a sign token, and -- when the repair SUPPLIES the
-/// dollars -- have nothing between the name and the price that could be
-/// those dollars.
+/// Port of `blocks._row_context_allows_price`. `row` is the band
+/// x-sorted, `start` the index of the first price token, `ownDollars`
+/// whether the repair is a join whose left fragment already carries the
+/// dollars. An allow-list over `repairTokenClass`:
+///
+/// * no token left of the price may be `foreign`, wherever it stands;
+/// * walking left from the price, every token must be `noise` or `cents`
+///   until a `name` token is reached -- a bare integer, a sign alone or
+///   attached, a currency-wrapped figure, a glyph-confused number or
+///   stray punctuation in that stretch refuses;
+/// * one exception, for a join with its own dollars only: the token
+///   directly before it may be an ASCII-alphanumeric size ("1ZZ 2. 50F");
+/// * a `name` token must be found;
+/// * the price must sit in the zone's price column when there is one.
 func rowContextAllowsPrice(
-    row: [ZoneWord], start: Int, colX: Double?, suppliesDollars: Bool
+    row: [ZoneWord], start: Int, colX: Double?, ownDollars: Bool
 ) -> Bool {
     if let colX, abs(row[start].x - colX) >= priceColumnXTol { return false }
-    var nameAt: Int?
+    let classes = row[..<start].map { repairTokenClass($0.text) }
+    if classes.contains(.foreign) { return false }
     var i = start - 1
     while i >= 0 {
-        let token = row[i].text
-        if !isPriceLikeToken(token), tokenNamesAProduct(asciiUpper(token)) {
-            nameAt = i
+        switch classes[i] {
+        case .name:
+            return true
+        case .noise, .cents:
             break
+        case .glyph
+        where ownDollars && i == start - 1
+            && row[i].text.unicodeScalars.allSatisfy({
+                let v = $0.value
+                return (v >= 48 && v <= 57) || (v >= 65 && v <= 90)
+                    || (v >= 97 && v <= 122)
+            }):
+            break
+        default:
+            return false
         }
         i -= 1
     }
-    guard let nameAt else { return false }
-    let between = row[(nameAt + 1)..<start].map(\.text)
-    if between.contains(where: isSignToken) { return false }
-    if suppliesDollars, between.contains(where: isMonetaryPrefixToken) {
-        return false
-    }
-    return true
+    return false
 }
 
 /// Port of `blocks.repair_priceless_band`: trial-repair one band that has
@@ -125,10 +138,10 @@ func rowContextAllowsPrice(
 /// new text) and the keys of the repaired words.
 ///
 /// Applied to every tier, original join included: a discount row is never
-/// repaired, a join directly after a sign token is refused, and a repair
-/// worth 0.00 is not made (`zeroOnly` handles free rows separately, on
-/// independent evidence: a taxability flag, a product name, the price
-/// column).
+/// repaired, `rowContextAllowsPrice` must accept the tokens left of the
+/// price, and a repair worth 0.00 is not made (`zeroOnly` handles free
+/// rows separately, on independent evidence: a taxability flag as well as
+/// the name and the price column).
 func repairPricelessBand(
     _ band: [ZoneWord], level: Int, colX: Double? = nil,
     zeroOnly: Bool = false
@@ -144,7 +157,7 @@ func repairPricelessBand(
     }
 
     func accept(
-        _ text: String, start: Int, last: Int, newShape: Bool, supplies: Bool
+        _ text: String, start: Int, last: Int, supplies: Bool
     ) -> Bool {
         // Every repaired text is "$?D*.DD" plus an optional flag, so the
         // ASCII digits and the dot are the whole value.
@@ -154,7 +167,6 @@ func repairPricelessBand(
             digits.append(u)
         }
         guard let value = Double(String(digits)) else { return false }
-        if start > 0, isSignToken(row[start - 1].text) { return false }
         let isZero = value < 0.005
         if isZero != zeroOnly { return false }
         if isZero {
@@ -167,13 +179,10 @@ func repairPricelessBand(
                     != nil
             if !(fused || split) { return false }
         }
-        if newShape || isZero {
-            return rowContextAllowsPrice(
-                row: row, start: start, colX: colX,
-                suppliesDollars: supplies || isZero
-            )
-        }
-        return true
+        return rowContextAllowsPrice(
+            row: row, start: start, colX: colX,
+            ownDollars: !(supplies || isZero)
+        )
     }
 
     var out: [ZoneWord] = []
@@ -196,7 +205,6 @@ func repairPricelessBand(
                 if let joined,
                     accept(
                         joined, start: i, last: i + 1,
-                        newShape: legacy == nil,
                         supplies: LineItemRegex.repairLoneSep.fullMatch(w.text)
                             != nil
                     )
@@ -212,9 +220,7 @@ func repairPricelessBand(
             let restored =
                 (m.group(1) ?? "") + "0." + (m.group(2) ?? "")
                 + (m.group(3) ?? "")
-            if accept(
-                restored, start: i, last: i, newShape: true, supplies: true
-            ) {
+            if accept(restored, start: i, last: i, supplies: true) {
                 text = restored
             }
         }

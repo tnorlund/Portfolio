@@ -510,6 +510,139 @@ GATED_REPAIR_CASES: list[
         [(["TOMATOES"], ["5", ".00T"])],
         3.00,
     ),
+    # #1770 round 3: the token rule is an allow-list. Whatever stands
+    # between the name and the price and is not positively a unit word or
+    # a ".dd" refuses every tier -- currency-wrapped figures and signs,
+    # digits of other scripts, wrappers, credit markers.
+    (
+        "refuse_cents_after_us_dollars",
+        [(["TOMATOES"], ["US$5", ".99T"])],
+        3.99,
+    ),
+    (
+        "refuse_free_row_after_us_dollars",
+        [(["TOMATOES"], ["US$5", ".00T"])],
+        3.00,
+    ),
+    (
+        "refuse_cents_after_devanagari",
+        [(["TOMATOES"], ["\u096b", ".99T"])],
+        3.99,
+    ),
+    ("refuse_cents_after_bengali", [(["TOMATOES"], ["\u09eb", ".99T"])], 3.99),
+    (
+        "refuse_cents_after_thai_digit",
+        [(["TOMATOES"], ["\u0e55", ".99T"])],
+        3.99,
+    ),
+    (
+        "refuse_cents_after_cjk_numeral",
+        [(["TOMATOES"], ["\u4e94", ".99T"])],
+        3.99,
+    ),
+    (
+        "refuse_cents_after_roman_numeral",
+        [(["TOMATOES"], ["\u2164", ".99T"])],
+        3.99,
+    ),
+    (
+        "refuse_cents_after_circled_digit",
+        [(["TOMATOES"], ["\u2464", ".99T"])],
+        3.99,
+    ),
+    (
+        "refuse_cents_after_quoted_digit",
+        [(["TOMATOES"], ["'5'", ".99T"])],
+        3.99,
+    ),
+    (
+        "refuse_cents_after_credit_marker",
+        [(["TOMATOES"], ["5CR", ".99T"])],
+        3.99,
+    ),
+    (
+        "refuse_cents_after_currency_code",
+        [(["TOMATOES"], ["USD", ".99T"])],
+        3.99,
+    ),
+    (
+        "refuse_cents_after_glyph_credit",
+        [(["TOMATOES"], ["ZCR", ".99T"])],
+        3.99,
+    ),
+    (
+        "refuse_cents_after_wrapped_glyph",
+        [(["TOMATOES"], ["Z/", ".99T"])],
+        3.99,
+    ),
+    ("refuse_cents_after_percent", [(["INTEREST"], ["%", ".88"])], 3.88),
+    (
+        "refuse_cents_after_parenthesized",
+        [(["TOMATOES"], ["(5)", ".99T"])],
+        3.99,
+    ),
+    ("refuse_cents_after_plus", [(["TOMATOES"], ["+5", ".99T"])], 3.99),
+    (
+        "refuse_join_after_currency_sign",
+        [(["RETURNED", "GUM"], ["-$", "2.", "50F"])],
+        5.50,
+    ),
+    (
+        "refuse_join_after_sign_currency",
+        [(["RETURNED", "GUM"], ["$-", "2.", "50F"])],
+        5.50,
+    ),
+    (
+        "refuse_join_after_unicode_currency_sign",
+        [(["RETURNED", "GUM"], ["\u2212\u20ac", "2.", "50F"])],
+        5.50,
+    ),
+    (
+        "refuse_join_after_negative_integer",
+        [(["RETURNED", "GUM"], ["-1", "2.", "50F"])],
+        5.50,
+    ),
+    (
+        "refuse_join_after_bare_integer",
+        [(["GUM", "MINT"], ["12", "2.", "50F"])],
+        5.50,
+    ),
+    (
+        "refuse_glyph_join_after_currency",
+        [(["GUM", "MINT"], ["US$", "Z.", "50F"])],
+        5.50,
+    ),
+    (
+        "refuse_original_join_after_sign",
+        [(["RETURNED", "EGGS"], ["-", "5.", "79"])],
+        8.79,
+    ),
+    (
+        "refuse_original_join_after_currency_sign",
+        [(["RETURNED", "EGGS"], ["-$", "5.", "79"])],
+        8.79,
+    ),
+    (
+        "refuse_original_join_with_devanagari_on_band",
+        [(["EGGS", "\u096b", "LARGE"], ["5.", "79"])],
+        8.79,
+    ),
+    (
+        "refuse_free_row_after_currency_sign",
+        [(["FREE", "SAMPLE"], ["-$", ".", "OOT"])],
+        3.00,
+    ),
+    # ... and what the allow-list must still accept
+    ("gated_unit_word_before_price", [(["GUM", "MINT", "EA"], [".99"])], 3.99),
+    ("gated_cents_token_before_price", [(["CRV", ".05"], ["$.05"])], 3.05),
+    ("gated_sku_before_name", [(["99980", "DEPOSIT"], [".10", "F"])], 3.10),
+    ("gated_accented_name", [(["CAF\u00c9"], [".99"])], 3.99),
+    (
+        "gated_cjk_numeral_inside_name",
+        [(["\u4e09\u30c4\u77e2"], [".99"])],
+        3.99,
+    ),
+    ("gated_abbreviated_name", [(["DR.", "PEPPER"], [".99"])], 3.99),
     # tier 1 refusals: no name, not band end, discount row, not money
     ("refuse_leading_dot_alone", [([], [".14"])], 3.14),
     ("refuse_leading_dot_unit_only", [(["EA"], [".88"])], 3.88),

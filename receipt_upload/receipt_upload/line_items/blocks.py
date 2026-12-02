@@ -451,62 +451,64 @@ def _join_new_shape(
 
 
 def _row_context_allows_price(
-    row: list[dict], start: int, col_x: float | None, supplies_dollars: bool
+    row: list[dict], start: int, col_x: float | None, own_dollars: bool
 ) -> bool:
-    """Whether the tokens around a repaired price leave it a line price.
+    """Whether the tokens left of a repaired price leave it a line price.
 
-    ``row`` is the band x-sorted and ``start`` the index of the first
-    price token. The repaired price must:
+    ``row`` is the band x-sorted, ``start`` the index of the first price
+    token, ``own_dollars`` whether the repair is a join whose left
+    fragment already carries the dollars ("2." + "50F") rather than one
+    that supplies them (a restored ".88T", a separator-only join, any
+    free-row repair).
 
-    * follow a product name, by the annotation-aware test the promo
-      guard uses (``7UP``, ``WD-40`` and non-Latin names count; unit
-      words do not). Price-like tokens -- signs, currency symbols,
-      digits in any script, O/Z glyphs -- are stepped over BEFORE the
-      anchor is chosen, so a U+2212 "-5" cannot pose as the name and
-      hide itself from the checks below;
-    * sit in the zone's price column when the zone has one. A stacked
-      layout prints "BOLT ZINC .25" over its real 5.00: the .25 ends a
-      named band and is still not a price;
-    * not follow a sign token ("RETURNED GUM - .99" is a negative amount
-      this cannot represent);
-    * when the repair SUPPLIES the dollars -- a restored leading-dot
-      token, a separator-only join ("." + "99T"), the free-row pass --
-      have nothing between the name and the price that could be those
-      dollars: a bare integer at any distance ("TOMATOES 5 .99",
-      "TOMATOES 5 . 99T", "-5 .99T") or a glyph-confused one ("BLOOM Z
-      .50F"). Failing to qualify for a join is not evidence that the
-      cents are a whole price. A join that carries its own dollars
-      ("2." + "50F") is exempt: "1ZZ 2. 50F" is a size and a price.
+    The rule is an allow-list (``geometry._repair_token_class``), so a
+    token nobody anticipated refuses instead of slipping through:
+
+    * no token left of the price may be ``foreign`` -- a digit in another
+      script, a Unicode sign or currency symbol -- wherever it stands;
+    * walking left from the price, every token must be ``noise`` (a unit
+      or flag word) or ``cents`` (".05", which can be neither dollars
+      nor sign) until a ``name`` token is reached. Anything else in that
+      stretch refuses: a bare integer at any distance ("TOMATOES 5
+      .99"), a sign alone or attached ("-", "-5", "-$", "(5.00)"), a
+      currency-wrapped figure ("US$5"), a glyph-confused number ("BLOOM
+      Z .50F"), stray punctuation ("%");
+    * one exception, for a join with its own dollars only: the token
+      directly before it may be an ASCII-alphanumeric size ("1ZZ 2.
+      50F", the real CVS row, where 1ZZ is OCR for 12Z);
+    * a ``name`` token must be found (``7UP``, ``WD-40`` and listed
+      non-Latin scripts count; unit words and bare glyphs do not);
+    * the price must sit in the zone's price column when the zone has
+      one. A stacked layout prints "BOLT ZINC .25" over its real 5.00.
     """
     from receipt_upload.line_items.geometry import (
         PRICE_COLUMN_X_TOL,
-        _ascii_upper,
-        _is_monetary_prefix_token,
-        _is_price_like_token,
-        _is_sign_token,
-        _token_names_a_product,
+        _is_ascii_alnum,
+        _repair_token_class,
     )
 
     if col_x is not None and abs(row[start]["x"] - col_x) >= (
         PRICE_COLUMN_X_TOL
     ):
         return False
-    name_at = None
+    classes = [_repair_token_class(w["text"]) for w in row[:start]]
+    if "foreign" in classes:
+        return False
     for i in range(start - 1, -1, -1):
-        token = row[i]["text"]
-        if _is_price_like_token(token):
+        kind = classes[i]
+        if kind == "name":
+            return True
+        if kind in ("noise", "cents"):
             continue
-        if _token_names_a_product(_ascii_upper(token)):
-            name_at = i
-            break
-    if name_at is None:
+        if (
+            kind == "glyph"
+            and own_dollars
+            and i == start - 1
+            and all(_is_ascii_alnum(ch) for ch in row[i]["text"])
+        ):
+            continue
         return False
-    between = [w["text"] for w in row[name_at + 1 : start]]
-    if any(_is_sign_token(t) for t in between):
-        return False
-    if supplies_dollars and any(_is_monetary_prefix_token(t) for t in between):
-        return False
-    return True
+    return False
 
 
 def repair_priceless_band(
@@ -526,21 +528,20 @@ def repair_priceless_band(
     * a discount row is never repaired -- "COUPON Z. 50F" would come
       back as a POSITIVE 2.50 discount, which the reconciliation leaves
       out of the sum it accepts;
-    * a join directly after a sign token is refused;
+    * ``_row_context_allows_price`` must accept the tokens left of the
+      price: a product name, the price column, and nothing between the
+      two that it does not positively recognise -- no sign, currency
+      symbol, bare number or digit in another script;
     * a repair worth 0.00 is not made. The printed total cannot prove a
       free row, so those are handled separately (``zero_only``), after
       the receipt reconciles, and only with independent evidence: a
-      taxability flag on the price, a product name, and the price
-      column. "NET WEIGHT . OO" has no flag and stays unread.
+      taxability flag on the price as well as the name and the column.
+      "NET WEIGHT . OO" has no flag and stays unread.
 
-    Tier 1-3 repairs additionally need ``_row_context_allows_price``,
-    and are only read at the END of the band (separately tokenized flags
-    may follow: "." "88" "T").
+    Tier 1-3 repairs are only read at the END of the band (separately
+    tokenized flags may follow: "." "88" "T").
     """
-    from receipt_upload.line_items.geometry import (
-        DISCOUNT_WORD_RE,
-        _is_sign_token,
-    )
+    from receipt_upload.line_items.geometry import DISCOUNT_WORD_RE
 
     row = sorted(band, key=lambda w: w["x"])
     if DISCOUNT_WORD_RE.search(" ".join(w["text"] for w in row).upper()):
@@ -549,14 +550,10 @@ def repair_priceless_band(
     while end > 0 and _FLAG_TOKEN_RE.fullmatch(row[end - 1]["text"]):
         end -= 1
 
-    def accept(
-        text: str, start: int, last: int, new_shape: bool, supplies: bool
-    ) -> bool:
+    def accept(text: str, start: int, last: int, supplies: bool) -> bool:
         # Every repaired text is "$?D*.DD" plus an optional flag, so the
         # ASCII digits and the dot are the whole value.
         value = float("".join(ch for ch in text if ch in "0123456789."))
-        if start > 0 and _is_sign_token(row[start - 1]["text"]):
-            return False
         is_zero = value < 0.005
         if is_zero != zero_only:
             return False
@@ -567,11 +564,9 @@ def repair_priceless_band(
             )
             if not (fused or split):
                 return False
-        if new_shape or is_zero:
-            return _row_context_allows_price(
-                row, start, col_x, supplies_dollars=supplies or is_zero
-            )
-        return True
+        return _row_context_allows_price(
+            row, start, col_x, own_dollars=not (supplies or is_zero)
+        )
 
     out: list[dict] = []
     repaired: set[tuple[int, int]] = set()
@@ -592,7 +587,6 @@ def repair_priceless_band(
                 joined,
                 i,
                 i + 1,
-                new_shape=legacy is None,
                 supplies=_LONE_SEP_RE.fullmatch(w["text"]) is not None,
             ):
                 text, span = joined, 2
@@ -600,7 +594,7 @@ def repair_priceless_band(
             m = _LEADING_DOT_RE.fullmatch(w["text"])
             if m:
                 restored = f"{m.group(1)}0.{m.group(2)}{m.group(3)}"
-                if accept(restored, i, i, new_shape=True, supplies=True):
+                if accept(restored, i, i, supplies=True):
                     text = restored
         if text is None:
             out.append(w)

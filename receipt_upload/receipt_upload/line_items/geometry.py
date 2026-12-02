@@ -1202,26 +1202,6 @@ _NON_LETTER_RANGES = (
     (0xFF5B, 0xFF65),
     (0xFFE0, 0xFFEE),  # fullwidth currency
 )
-# Minus and dash forms OCR returns for a sign.
-_SIGN_CHARS = frozenset(
-    "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe63\uff0d"
-)
-_CURRENCY_CHARS = frozenset(
-    "$\u00a2\u00a3\u00a4\u00a5\uff04\uffe0\uffe1\uffe5\uffe6"
-    + "".join(chr(c) for c in range(0x20A0, 0x20D0))
-)
-# Digits outside ASCII, superscripts and subscripts included.
-_NON_ASCII_DIGIT_RANGES = (
-    (0x00B2, 0x00B3),
-    (0x00B9, 0x00B9),
-    (0x0660, 0x0669),
-    (0x06F0, 0x06F9),
-    (0x2070, 0x2079),
-    (0x2080, 0x2089),
-    (0xFF10, 0xFF19),
-)
-# Vision's letter-for-digit confusions in a price (see blocks).
-_PRICE_GLYPHS = frozenset("OoZz")
 
 
 def _is_name_char(ch: str) -> bool:
@@ -1232,42 +1212,155 @@ def _is_name_char(ch: str) -> bool:
     return not any(lo <= code <= hi for lo, hi in _NON_LETTER_RANGES)
 
 
-def _is_price_like_token(token: str) -> bool:
-    """A token with no name content beyond the O/Z digit confusions.
+# --- Tokens beside a repaired price (gated repair, see blocks) ------------
+# Three review rounds each found another token that posed as a product
+# name or was not seen as a sign: U+2212 "-5", "US$5", Devanagari digits,
+# "-$". So this is an ALLOW-list, closed by construction: a token is
+# classified only by what it is positively made of, and anything it does
+# not recognise is "other" -- which refuses the repair.
+#
+# Non-ASCII letters that may be part of a product name. Explicit letter
+# ranges of the major scripts (digits, signs and currency of those blocks
+# are outside them); a name in a script not listed here is simply not
+# recognised, and the cost of that is no repair, never a wrong one.
+_REPAIR_LETTER_RANGES = (
+    (0x00C0, 0x00D6),  # Latin-1 letters (0xD7 is the multiplication sign)
+    (0x00D8, 0x00F6),
+    (0x00F8, 0x024F),  # ... and Latin Extended-A/B
+    (0x0300, 0x036F),  # combining marks (a decomposed accent)
+    (0x0391, 0x03A9),  # Greek
+    (0x03B1, 0x03C9),
+    (0x0400, 0x045F),  # Cyrillic
+    (0x05D0, 0x05EA),  # Hebrew
+    (0x0621, 0x064A),  # Arabic
+    (0x0904, 0x0939),  # Devanagari
+    (0x0E01, 0x0E30),  # Thai
+    (0x3041, 0x3096),  # Hiragana
+    (0x30A1, 0x30FA),  # Katakana
+    (0x3400, 0x4DBF),  # CJK
+    (0x4E00, 0x9FFF),
+    (0xAC00, 0xD7A3),  # Hangul
+)
+# Punctuation a name may carry INSIDE it, between two letters or digits:
+# M&M, S'MORES, WD-40, A.1, 1/2LB. At an edge the same character is a
+# sign or a wrapper ("-5", "'5'", "Z/"), so only a single trailing "."
+# (an abbreviation) is tolerated there.
+_REPAIR_NAME_PUNCT = frozenset("&'-./")
+# Vision's letter-for-digit confusions: a token whose only letters are
+# these could be a number ("Z" for 2, "1O" for 10, "1ZZ" for the size 12Z).
+_REPAIR_GLYPH_LETTERS = frozenset("OZ")
+# CJK ideographs that are numerals. Unicode files them as letters, so
+# "\u4e94" (five) before ".99" read as a product name; a token whose only
+# letters are these is a number. Inside a longer name they stay letters.
+_REPAIR_CJK_NUMERALS = frozenset(
+    "\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341"
+    "\u767e\u5343\u4e07\u842c\u5104\u96f6\u4e24\u5169\u58f1\u5f10\u53c2"
+)
+# Words that are a currency symbol or a credit sign spelled out. Never a
+# name and -- unlike unit vocabulary -- not stepped over either. Matched
+# on the token's letters with the O/Z glyphs removed, repeated, so
+# "5CR", "USDZ" and "USDCR" are all one.
+_REPAIR_MONEY_WORDS = ("CR", "USD", "CAD", "EUR", "GBP", "JPY", "MXN", "AUD")
 
-    Signs, currency symbols, digits in any script and punctuation: the
-    material a price or its prefix is made of. Never a name anchor.
-    """
-    return all(ch in _PRICE_GLYPHS or not _is_name_char(ch) for ch in token)
+
+def _is_ascii_letter(ch: str) -> bool:
+    return "A" <= ch <= "Z" or "a" <= ch <= "z"
 
 
-def _is_sign_token(token: str) -> bool:
-    return bool(token) and all(ch in _SIGN_CHARS for ch in token)
+def _is_repair_letter(ch: str) -> bool:
+    code = ord(ch)
+    if code < 128:
+        return _is_ascii_letter(ch)
+    return any(lo <= code <= hi for lo, hi in _REPAIR_LETTER_RANGES)
 
 
-def _is_monetary_prefix_token(token: str) -> bool:
-    """Whether a token could be the sign or the dollars of a price.
+def _is_repair_alnum(ch: str) -> bool:
+    return "0" <= ch <= "9" or _is_repair_letter(ch)
 
-    A sign on its own, or -- once signs and currency symbols come off --
-    something that starts with a digit (any script) or an O/Z glyph:
-    "5", "-5", "\u22125", "$5", "5.", "Z", "1O". A token that starts with
-    the separator (".05") cannot be dollars and is not one.
-    """
-    if not token or not _is_price_like_token(token):
+
+def _spells_money_words(letters: str) -> bool:
+    """Whether ``letters`` is one or more money words run together."""
+    if not letters:
         return False
-    core = token
-    while core and (core[0] in _SIGN_CHARS or core[0] in _CURRENCY_CHARS):
-        core = core[1:]
-    while core and (core[-1] in _SIGN_CHARS or core[-1] in _CURRENCY_CHARS):
-        core = core[:-1]
-    if not core:
-        return any(ch in _SIGN_CHARS for ch in token)
-    first = core[0]
-    return (
-        "0" <= first <= "9"
-        or first in _PRICE_GLYPHS
-        or any(lo <= ord(first) <= hi for lo, hi in _NON_ASCII_DIGIT_RANGES)
+    reachable = [True] + [False] * len(letters)
+    for end in range(1, len(letters) + 1):
+        reachable[end] = any(
+            end >= len(word)
+            and reachable[end - len(word)]
+            and letters[end - len(word) : end] == word
+            for word in _REPAIR_MONEY_WORDS
+        )
+    return reachable[-1]
+
+
+def _repair_token_class(token: str) -> str:
+    """Classify one token standing left of a repaired price.
+
+    An allow-list: a token is a ``name`` only when every character and
+    its position is positively accounted for. Checked in this order:
+
+    ``foreign``  carries a non-ASCII character that is not a listed
+                 letter -- a digit in another script, a Unicode sign or
+                 currency symbol, an invisible space. Refuses the band
+                 wherever it stands.
+    ``cents``    exactly ".dd": starts with the separator, so it can be
+                 neither the dollars nor the sign of the price after it.
+    ``other``    anything not WELL-FORMED: a character other than a
+                 letter, an ASCII digit or ``& ' - . /``; a first
+                 character that is not a letter or digit; a last one that
+                 is neither nor a single "."; or one of those punctuation
+                 marks without a letter or digit on both sides. So "5",
+                 "-5", "US$5", "-$", "(5.00)", "%", "'5'", "Z/" -- and
+                 any well-formed token with no letter at all.
+    ``glyph``    well-formed, and its only letters are O / Z: could be a
+                 number ("Z", "1O", "1ZZ").
+    ``other``    its letters, O / Z aside, spell currency or credit words
+                 ("USD", "5CR", "USDZ").
+    ``noise``    ASCII letters spelling unit/flag/promo vocabulary.
+    ``name``     what is left: ``7UP``, ``WD-40``, ``M&M``, ``4X6``.
+    """
+    if not token:
+        return "other"
+    if any(ord(ch) > 127 and not _is_repair_letter(ch) for ch in token):
+        return "foreign"
+    if (
+        len(token) == 3
+        and token[0] == "."
+        and "0" <= token[1] <= "9"
+        and "0" <= token[2] <= "9"
+    ):
+        return "cents"
+    body = token[:-1] if len(token) > 1 and token[-1] == "." else token
+    for i, ch in enumerate(body):
+        if _is_repair_alnum(ch):
+            continue
+        if (
+            ch not in _REPAIR_NAME_PUNCT
+            or i == 0
+            or i == len(body) - 1
+            or not _is_repair_alnum(body[i - 1])
+            or not _is_repair_alnum(body[i + 1])
+        ):
+            return "other"
+    letters = _ascii_upper(
+        "".join(
+            ch
+            for ch in token
+            if _is_repair_letter(ch) and ch not in _REPAIR_CJK_NUMERALS
+        )
     )
+    if not letters:
+        return "other"
+    core = "".join(ch for ch in letters if ch not in _REPAIR_GLYPH_LETTERS)
+    if not core:
+        return "glyph"
+    if _spells_money_words(core):
+        return "other"
+    if all(_is_ascii_letter(ch) for ch in token) and (
+        letters in MULTI_BUY_NOISE_WORDS
+    ):
+        return "noise"
+    return "name"
 
 
 def _token_names_a_product(token: str) -> bool:
