@@ -581,6 +581,7 @@ class _WorklistClient:
         return items, next_key
 
     overrides = ()
+    merchants: dict = {}
 
     def list_receipt_fact_overrides(self, limit=None, last_evaluated_key=None):
         return list(self.overrides), None
@@ -595,7 +596,12 @@ class _WorklistClient:
 
             raise EntityNotFoundError("summary not found")
         subtotal = self._summaries[key]
-        return SimpleNamespace(subtotal=subtotal, grand_total=None, tax=None)
+        return SimpleNamespace(
+            subtotal=subtotal,
+            grand_total=None,
+            tax=None,
+            merchant_name=self.merchants.get(key),
+        )
 
 
 @pytest.mark.parametrize("label", sorted(SERVER_FILES))
@@ -899,3 +905,60 @@ def test_line_item_view_reports_the_owners_word(label):
     assert stated["owner_stated"] is True
     assert stated["line_items_review"]["state"] == "needs_review"
     assert stated["line_items_review"]["reason"] == "price column misread"
+
+
+@pytest.mark.parametrize("label", sorted(SERVER_FILES))
+def test_worklist_merchant_filter_keeps_a_flagged_receipt_without_rows(label):
+    """No rows means no row-borne merchant; the summary still names it."""
+    pytest.importorskip("receipt_dynamo")
+    module = _load_module(label, SERVER_FILES[label])
+    client = _WorklistClient([[]], {(VALID_IMAGE_ID, 1): 5.88})
+    client.merchants = {(VALID_IMAGE_ID, 1): "CVS Pharmacy"}
+    client.overrides = [_flag(VALID_IMAGE_ID)]
+
+    kept = asyncio.run(
+        module.list_reconciliation_worklist_impl(
+            client, merchant_name="cvs", status="mismatch"
+        )
+    )
+    dropped = asyncio.run(
+        module.list_reconciliation_worklist_impl(
+            client, merchant_name="walmart", status="mismatch"
+        )
+    )
+
+    assert [w["merchant"] for w in kept["worklist"]] == ["CVS Pharmacy"]
+    assert kept["worklist"][0]["queue_reason"] == "flagged"
+    assert dropped["worklist"] == []
+
+
+@pytest.mark.parametrize("label", sorted(SERVER_FILES))
+def test_worklist_reports_truncation_when_unjudged_near_receipts_drop(label):
+    """Past the summary budget a near receipt cannot be judged wide or
+    not; it is dropped, and the queue must say it is incomplete."""
+    pytest.importorskip("receipt_dynamo")
+    module = _load_module(label, SERVER_FILES[label])
+    image_ids = [f"00000000-0000-4000-8000-{n:012d}" for n in range(301)]
+    pages = [
+        [
+            _line_item(
+                0,
+                "CART",
+                "99.50",
+                reconciliation_status="near",
+                image_id=image_id,
+            )
+            for image_id in image_ids
+        ]
+    ]
+    # Every receipt is a small-gap near (0.5%), so none is "wide".
+    client = _WorklistClient(
+        pages, {(image_id, 1): 100.00 for image_id in image_ids}
+    )
+
+    result = asyncio.run(
+        module.list_reconciliation_worklist_impl(client, status="mismatch")
+    )
+
+    assert result["worklist"] == []
+    assert result["summaries_truncated"] is True

@@ -24,7 +24,6 @@ Environment:
 
 import asyncio
 import base64
-import dataclasses
 import importlib
 import importlib.util
 import json
@@ -6419,20 +6418,20 @@ _LINE_ITEMS_REVIEW_NEXT_STEP = (
 def _refresh_summary_for_line_items(
     dynamo_client, image_id: str, receipt_id: int
 ) -> dict:
-    """Rewrite the summary's timestamp so the stream rewrites the rows.
+    """Move the summary's timestamp so the stream rewrites the rows.
 
     The line-item stage runs on a summary change and reads the fact
     override first, so a fresh ``timestamp_computed`` is what makes a
     newly stated (or retracted) ``line_items`` fact reach the
-    RECEIPT_LINE_ITEM rows.
+    RECEIPT_LINE_ITEM rows. Only that field is written: a whole-record
+    put from a read here could revert a concurrent summary update.
     """
     from datetime import datetime, timezone
 
-    from receipt_dynamo.data.shared_exceptions import EntityNotFoundError
-
-    try:
-        record = dynamo_client.get_receipt_summary(image_id, receipt_id)
-    except EntityNotFoundError:
+    touched = dynamo_client.touch_receipt_summary_timestamp(
+        image_id, receipt_id, datetime.now(timezone.utc).isoformat()
+    )
+    if not touched:
         return {
             "summary_rewritten": False,
             "next_step": (
@@ -6441,17 +6440,10 @@ def _refresh_summary_for_line_items(
                 "summary is first computed (recompute_receipt_summary)."
             ),
         }
-    # replace() keeps every stored field (overrides_applied included).
-    dynamo_client.update_receipt_summary(
-        dataclasses.replace(
-            record,
-            timestamp_computed=datetime.now(timezone.utc).isoformat(),
-        )
-    )
     return {
         "summary_rewritten": True,
         "next_step": (
-            "The summary's timestamp_computed was rewritten; the stream "
+            "The summary's timestamp_computed was moved; the stream "
             "stage rewrites the receipt's line items within a minute. "
             "Check with get_receipt_line_items."
         ),
@@ -6960,7 +6952,19 @@ async def list_reconciliation_worklist_impl(
                 and not maybe_wide
             ):
                 continue
-            if needle and needle not in (bucket["merchant"] or "").lower():
+            merchant = bucket["merchant"]
+            if needle and is_flagged and not merchant:
+                # A flagged receipt may have no rows to carry a merchant
+                # ("extractor found nothing"); ask its summary before the
+                # merchant filter drops it.
+                try:
+                    merchant = dynamo_client.get_receipt_summary(
+                        img, rid
+                    ).merchant_name
+                except EntityNotFoundError:
+                    merchant = None
+                bucket["merchant"] = merchant
+            if needle and needle not in (merchant or "").lower():
                 continue
             cand = {
                 "image_id": img,
@@ -7016,6 +7020,10 @@ async def list_reconciliation_worklist_impl(
                 else None
             )
 
+        # Decided before the filter below drops unjudged near receipts,
+        # so a queue cut short by the fetch budget never reads as complete.
+        summaries_truncated = len(candidates) > max_summary_fetches
+
         # A near receipt belongs in the repair queue only when its gap
         # is wide; one whose summary was not fetched cannot be judged.
         candidates = [
@@ -7042,7 +7050,7 @@ async def list_reconciliation_worklist_impl(
             "matching": len(candidates),
             "worklist": candidates[:limit],
             "scan_truncated": scan_truncated,
-            "summaries_truncated": len(candidates) > max_summary_fetches,
+            "summaries_truncated": summaries_truncated,
         }
 
     except Exception as e:

@@ -267,6 +267,13 @@ public final class SotoDynamoClient: DynamoClientProtocol {
         items: [ReceiptLineItemPayload], extractedAt: Date,
         baselineFiguresAgreeing: Int?, merchantName: String?
     ) async throws {
+        // The owner stated this receipt's items (ReceiptFactOverride
+        // `line_items`): they are the rows, and no decode replaces them.
+        if try await ownerStatedLineItems(
+            imageId: imageId, receiptId: receiptId
+        ) {
+            return
+        }
         let newItems = items.map {
             ReceiptStructureItems.lineItemItem(
                 imageId: imageId, receiptId: receiptId,
@@ -290,6 +297,32 @@ public final class SotoDynamoClient: DynamoClientProtocol {
         try await batchWrite(
             stale.map { DynamoDB.WriteRequest(deleteRequest: .init(key: $0)) }
         )
+    }
+
+    /// True when the receipt's `RECEIPT_FACT_OVERRIDE` row states
+    /// `line_items` (Python `ReceiptFactOverride.line_items`, written
+    /// only when stated). A Query on the exact key, not a GetItem, so it
+    /// needs no permission beyond the one `receiptLineItemKeys` uses.
+    func ownerStatedLineItems(
+        imageId: String, receiptId: Int
+    ) async throws -> Bool {
+        let req = DynamoDB.QueryInput(
+            consistentRead: true,
+            expressionAttributeNames: ["#items": "line_items"],
+            expressionAttributeValues: [
+                ":pk": .s("IMAGE#\(imageId)"),
+                ":sk": .s(
+                    String(format: "RECEIPT#%05d#FACT_OVERRIDE", receiptId)
+                ),
+            ],
+            keyConditionExpression: "PK = :pk AND SK = :sk",
+            projectionExpression: "#items",
+            tableName: tableName
+        )
+        let resp = try await dynamo.query(req)
+        guard let row = resp.items?.first else { return false }
+        if case .l? = row["line_items"] { return true }
+        return false
     }
 
     /// Every stored `LINE_ITEM` key for the receipt, keys only.
@@ -339,6 +372,14 @@ public final class SotoDynamoClient: DynamoClientProtocol {
         // condition expression, and the condition is the whole point here.
         // The row is ours to write only if nothing is there yet or the
         // worker stamped what is (see the protocol's ownership rule).
+        // Owner-stated items outrank both: every payload row is skipped,
+        // including indices past the stated ones, which the per-row
+        // condition alone would insert next to them.
+        if try await ownerStatedLineItems(
+            imageId: imageId, receiptId: receiptId
+        ) {
+            return items.count
+        }
         var skipped = 0
         for payload in items {
             let item = ReceiptStructureItems.lineItemItem(
