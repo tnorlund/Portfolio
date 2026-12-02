@@ -165,9 +165,9 @@ def _fingerprint_env(client: DynamoClient) -> dict:
     summaries = defaultdict(
         list
     )  # image_id -> [(receipt, ledger, bank_amount, bank_date, overrides)]
-    stated_items = defaultdict(
+    stated_facts = defaultdict(
         list
-    )  # image_id -> [(receipt, stated line items, review flag, reason)]
+    )  # image_id -> [(receipt, every stated fact and its reference)]
     images = set()  # image_ids with an Image row (may be childless)
 
     def _scan(list_fn, sink):
@@ -324,10 +324,8 @@ def _fingerprint_env(client: DynamoClient) -> dict:
             for s in b
         ],
     )
-    # NOTE: ReceiptFactOverride is copied (see copy_image_entities). Its
-    # date / merchant facts reach the fingerprint through the summary's
-    # overrides_applied above; its line-item facts are hashed directly
-    # below.
+    # NOTE: ReceiptFactOverride is copied (see copy_image_entities) and
+    # hashed in full below.
     #
     # NOTE: embedding items are copied but deliberately NOT fingerprinted.
     # They are derived from words, which are fingerprinted above, so a text
@@ -339,30 +337,30 @@ def _fingerprint_env(client: DynamoClient) -> dict:
     # so its rows are stale/orphaned and would cause perpetual spurious REPLACEs.
     # Merchant/place state is mirrored via ReceiptPlace (fingerprinted above).
 
-    # The owner's word on a receipt's LINE ITEMS (ReceiptFactOverride
-    # line_items / line_items_review). The mirror copies the override row,
-    # so these are stable across a copy, and they are the only thing that
-    # changes when a correction is confined to stated items or a flag.
-    # The override's date / merchant facts are NOT hashed here: their
-    # effect is already hashed through the summary's overrides_applied,
-    # and dev rows stated before the mirror copied overrides have no prod
-    # counterpart yet -- hashing them would REPLACE every such image.
+    # The owner's stated facts (ReceiptFactOverride). The mirror copies the
+    # row, so every fact and every reference on it is stable across a copy
+    # and must move prod when it changes: stated items, their line ids,
+    # the review flag, a date or merchant, and the provenance of each.
+    # Images whose override was stated before the mirror copied overrides
+    # differ from prod once, are REPLACEd, and match from then on.
     _scan(
         client.list_receipt_fact_overrides,
         lambda b: [
-            stated_items[o.image_id].append(
+            stated_facts[o.image_id].append(
                 (
                     o.receipt_id,
                     json.dumps(o.line_items, sort_keys=True),
-                    # Why the owner knows them: a provenance-only
-                    # restatement must reach the destination too.
                     _opt(o.line_items_reference),
                     _opt(o.line_items_review),
                     _opt(o.line_items_review_reference),
+                    _opt(o.date),
+                    _opt(o.date_reference),
+                    _opt(o.merchant_name),
+                    _opt(o.merchant_name_reference),
                 )
             )
             for o in b
-            if o.line_item_facts
+            if o.facts or o.line_item_facts
         ],
     )
 
@@ -383,7 +381,7 @@ def _fingerprint_env(client: DynamoClient) -> dict:
         | set(rows)
         | set(sections)
         | set(summaries)
-        | set(stated_items)
+        | set(stated_facts)
         | images
     )
     out = {}
@@ -406,10 +404,10 @@ def _fingerprint_env(client: DynamoClient) -> dict:
             "sections": sorted(sections[iid]),
             "summaries": sorted(summaries[iid]),
         }
-        if stated_items[iid]:
+        if stated_facts[iid]:
             # Added only when present, so an image with no owner-stated
-            # items keeps the fingerprint it had before they existed.
-            payload["stated_items"] = sorted(stated_items[iid])
+            # facts keeps the fingerprint it had before they were hashed.
+            payload["stated_facts"] = sorted(stated_facts[iid])
         fp = hashlib.sha256(
             json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
         ).hexdigest()

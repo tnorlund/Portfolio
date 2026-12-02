@@ -159,6 +159,22 @@ def import_image(table_name: str, json_path: str) -> None:
         # type: ignore[arg-type]
         dynamo_client.add_receipts(entities["receipts"])
 
+    # Fact overrides right after their parent receipts and before every
+    # row that wakes the stream stages (labels, sections, line items,
+    # summaries). The override is the only record that the owner stated
+    # a receipt's line items; a stage that ran between those rows and a
+    # later override write would find no statement and replace the
+    # restored rows, and the override write itself fires no repair.
+    for override in entities["receipt_fact_overrides"]:
+        # Owner facts are stated on the dev table only; the DAL refuses
+        # them elsewhere. A restore into a protected table keeps the rest
+        # of the snapshot rather than aborting on this row.
+        try:
+            dynamo_client.restore_receipt_fact_override(override)
+        except EntityValidationError as exc:
+            if "owner facts are stated on the dev table only" not in str(exc):
+                raise
+
     if entities["receipt_lines"]:
         # type: ignore[arg-type]
         dynamo_client.add_receipt_lines(entities["receipt_lines"])
@@ -208,15 +224,6 @@ def import_image(table_name: str, json_path: str) -> None:
         dynamo_client.add_receipt_line_items(entities["receipt_line_items"])
     if entities["receipt_summaries"]:
         dynamo_client.add_receipt_summaries(entities["receipt_summaries"])
-    for override in entities["receipt_fact_overrides"]:
-        # Owner facts are stated on the dev table only; the DAL refuses
-        # them elsewhere. A restore into a protected table keeps the rest
-        # of the snapshot rather than aborting on this row.
-        try:
-            dynamo_client.restore_receipt_fact_override(override)
-        except EntityValidationError as exc:
-            if "owner facts are stated on the dev table only" not in str(exc):
-                raise
     if entities["receipt_embeddings"]:
         dynamo_client.add_receipt_embeddings(entities["receipt_embeddings"])
 

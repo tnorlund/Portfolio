@@ -182,11 +182,11 @@ def test_restating_flagging_and_retracting_each_move_it(tables):
     assert not destination.receipt_line_items_owner_locked(IMAGE_ID, 1)
 
 
-def test_a_date_only_override_does_not_move_it(tables):
-    """Dev rows stated before the mirror copied overrides have no prod
-    counterpart; hashing them would REPLACE every such image."""
+def test_every_mirrored_fact_and_reference_moves_it(tables):
+    """The destination holds a copy of the whole row, so a change to a
+    date, a merchant or only the reason for either must reach it."""
     source, destination = tables
-    source.add_receipt_fact_override(
+    stated = source.add_receipt_fact_override(
         ReceiptFactOverride(
             image_id=IMAGE_ID,
             receipt_id=1,
@@ -194,7 +194,24 @@ def test_a_date_only_override_does_not_move_it(tables):
             date_reference="Chase statement",
         )
     )
+    # Stated before the mirror copied overrides: differs once, then not.
+    assert _fingerprint(source) != _fingerprint(destination)
+    destination.mirror_receipt_fact_override(stated)
+    assert _fingerprint(source) == _fingerprint(destination)
 
+    resourced = stated.with_fact(
+        "date", "2026-09-11", "printed on the bank export", revision=2
+    )
+    source.update_receipt_fact_override(resourced, expected_revision=1)
+    assert _fingerprint(source) != _fingerprint(destination)
+    destination.mirror_receipt_fact_override(resourced)
+
+    named = resourced.with_fact(
+        "merchant_name", "CVS Pharmacy", "store number on receipt", revision=3
+    )
+    source.update_receipt_fact_override(named, expected_revision=2)
+    assert _fingerprint(source) != _fingerprint(destination)
+    destination.mirror_receipt_fact_override(named)
     assert _fingerprint(source) == _fingerprint(destination)
 
 
