@@ -303,6 +303,12 @@ public final class SotoDynamoClient: DynamoClientProtocol {
         )
     }
 
+    /// Python `OWNER_STATED_EXTRACTOR_VERSION`.
+    static let ownerStatedExtractorVersionValue = "owner-stated-v1"
+    private var ownerStatedExtractorVersion: String {
+        Self.ownerStatedExtractorVersionValue
+    }
+
     /// True when the receipt's `RECEIPT_FACT_OVERRIDE` row states
     /// `line_items` (Python `ReceiptFactOverride.line_items`, written
     /// only when stated). A Query on the exact key, not a GetItem, so it
@@ -324,9 +330,48 @@ public final class SotoDynamoClient: DynamoClientProtocol {
             tableName: tableName
         )
         let resp = try await dynamo.query(req)
-        guard let row = resp.items?.first else { return false }
-        if case .l? = row["line_items"] { return true }
-        return false
+        if let row = resp.items?.first {
+            // An override row decides alone: stated, or retracted (a
+            // retracted statement keeps its fact-less row, so its
+            // leftover rows never lock).
+            if case .l? = row["line_items"] { return true }
+            return false
+        }
+        // No override row: rows that are all owner-stated were copied
+        // from the table the statement was made on, and stay locked.
+        // Mirrors `DynamoClient.receipt_line_items_owner_locked`.
+        var versions: [String?] = []
+        var startKey: [String: DynamoDB.AttributeValue]?
+        repeat {
+            let rows = DynamoDB.QueryInput(
+                consistentRead: true,
+                exclusiveStartKey: startKey,
+                expressionAttributeValues: [
+                    ":pk": .s("IMAGE#\(imageId)"),
+                    ":sk": .s(
+                        String(
+                            format: "RECEIPT#%05d#LINE_ITEM#", receiptId
+                        )
+                    ),
+                ],
+                keyConditionExpression:
+                    "PK = :pk AND begins_with(SK, :sk)",
+                projectionExpression: "extractor_version",
+                tableName: tableName
+            )
+            let page = try await dynamo.query(rows)
+            for item in page.items ?? [] {
+                if case .s(let version)? = item["extractor_version"] {
+                    versions.append(version)
+                } else {
+                    versions.append(nil)
+                }
+            }
+            let last = page.lastEvaluatedKey
+            startKey = (last?.isEmpty ?? true) ? nil : last
+        } while startKey != nil
+        return !versions.isEmpty
+            && versions.allSatisfy { $0 == ownerStatedExtractorVersion }
     }
 
     /// Every stored `LINE_ITEM` key for the receipt, keys only.

@@ -356,6 +356,9 @@ def _fingerprint_env(client: DynamoClient) -> dict:
                     _opt(li.quantity),
                     _opt(li.unit_price),
                     bool(li.is_discount),
+                    # Which OCR lines the owner tied the item to: a
+                    # provenance-only restatement must move prod too.
+                    tuple(li.line_ids or ()),
                 )
             )
             for li in b

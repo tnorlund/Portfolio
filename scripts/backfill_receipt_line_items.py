@@ -308,10 +308,9 @@ def main() -> None:
                         f"worker_decoded={int(worker_decoded)}"
                     )
         if args.apply and dynamo is not None:
-            override = dynamo.get_receipt_fact_override(img, rid)
-            if override is not None and override.line_items is not None:
-                # The owner stated this receipt's items; the stream
-                # stage writes those rows and an extractor rewrite here
+            if dynamo.receipt_line_items_owner_locked(img, rid):
+                # The owner stated this receipt's items (here, or on the
+                # table they were copied from); an extractor rewrite
                 # would discard them.
                 stats["skipped-owner-stated"] += 1
             elif worker_decoded and not args.replace_worker_rows:
@@ -324,6 +323,16 @@ def main() -> None:
                     dynamo.add_receipt_line_items(entities)
                 stats["deleted"] += deleted
                 stats["written"] += len(entities)
+                override = dynamo.get_receipt_fact_override(img, rid)
+                if override is not None and override.line_items is not None:
+                    # Stated while this rewrite was in flight, so the
+                    # rows above may have replaced the stated ones. A
+                    # line-item write fires nothing; moving the summary
+                    # timestamp makes the stream stage write them back.
+                    dynamo.touch_receipt_summary_timestamp(
+                        img, rid, datetime.now(timezone.utc).isoformat()
+                    )
+                    stats["restated-after-write"] += 1
         if (n + 1) % 100 == 0:
             print(f"  {n + 1}/{len(keys)}", file=sys.stderr, flush=True)
 

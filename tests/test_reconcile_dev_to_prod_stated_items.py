@@ -157,3 +157,15 @@ def test_restating_items_moves_it_again(tables):
         _stated_rows([{"name": "ONLY ITEM", "price": "5.88", "line_ids": [9]}])
     )
     assert _fingerprint(source) != _fingerprint(destination)
+
+
+def test_restating_only_the_line_ids_moves_it(tables):
+    source, destination = tables
+    source.add_receipt_line_items(_stated_rows(STATED))
+    destination.add_receipt_line_items(_stated_rows(STATED))
+
+    moved = [dict(STATED[0], line_ids=[10, 11]), STATED[1]]
+    source.delete_receipt_line_items_for_receipt(IMAGE_ID, 1)
+    source.add_receipt_line_items(_stated_rows(moved))
+
+    assert _fingerprint(source) != _fingerprint(destination)

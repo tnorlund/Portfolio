@@ -485,3 +485,76 @@ def test_a_statement_made_then_retracted_mid_pass_leaves_no_stated_rows(
     assert stored(client) == []
     record = client.get_receipt_summary(IMAGE_ID, RECEIPT_ID)
     assert record.summary.item_count == 0
+
+
+def test_copied_rows_are_re_reconciled_when_the_summary_changes(client):
+    """The items stay; a stale "match" must not hide the receipt from
+    the worklist, which filters on the stored status."""
+    client.upsert_receipt_summary(summary())
+    copied = owner_stated_line_items(
+        ReceiptFactOverride(
+            image_id=IMAGE_ID,
+            receipt_id=RECEIPT_ID,
+            line_items=STATED,
+            line_items_reference="stated on the source table",
+        ),
+        merchant_name=MERCHANT,
+        reconciliation_status="match",
+    )
+    client.add_receipt_line_items(copied)
+
+    client.upsert_receipt_summary(summary(subtotal=25.00))
+    result = line_item_processor.update_receipt_line_items(
+        IMAGE_ID, RECEIPT_ID
+    )
+
+    assert result["reason"] == "owner-stated-copied"
+    assert result["reconciliation"] == "mismatch"
+    rows = stored(client)
+    assert {row.reconciliation_status for row in rows} == {"mismatch"}
+    assert [(row.name, row.price) for row in rows] == [
+        (item["name"], item["price"]) for item in STATED
+    ]
+    assert {row.extractor_version for row in rows} == {
+        OWNER_STATED_EXTRACTOR_VERSION
+    }
+
+
+def test_owner_lock_is_one_question_for_every_writer(client):
+    locked = client.receipt_line_items_owner_locked
+    assert locked(IMAGE_ID, RECEIPT_ID) is False
+
+    # Extractor rows, no override: not locked.
+    client.add_receipt_line_items([extractor_row(0)])
+    assert locked(IMAGE_ID, RECEIPT_ID) is False
+
+    # Owner-stated rows with no override row: a copied statement.
+    client.delete_receipt_line_items_for_receipt(IMAGE_ID, RECEIPT_ID)
+    client.add_receipt_line_items(
+        owner_stated_line_items(
+            ReceiptFactOverride(
+                image_id=IMAGE_ID,
+                receipt_id=RECEIPT_ID,
+                line_items=STATED,
+                line_items_reference="stated on the source table",
+            )
+        )
+    )
+    assert locked(IMAGE_ID, RECEIPT_ID) is True
+
+    # A mixed set is not a copied statement.
+    client.add_receipt_line_items([extractor_row(7)])
+    assert locked(IMAGE_ID, RECEIPT_ID) is False
+    client.delete_receipt_line_items_for_receipt(IMAGE_ID, RECEIPT_ID)
+
+    # Stated here: locked whatever the rows are.
+    override = state(client)
+    assert locked(IMAGE_ID, RECEIPT_ID) is True
+
+    # Retracted here: the fact-less row unlocks even leftover stated rows.
+    client.add_receipt_line_items(owner_stated_line_items(override))
+    client.update_receipt_fact_override(
+        override.with_fact("line_items", None, None, revision=2),
+        expected_revision=1,
+    )
+    assert locked(IMAGE_ID, RECEIPT_ID) is False

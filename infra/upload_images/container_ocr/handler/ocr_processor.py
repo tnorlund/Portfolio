@@ -2549,9 +2549,12 @@ class OCRProcessor:
         }
 
     def _owner_stated_line_items(self, image_id: str, receipt_id: int) -> bool:
-        """True when the owner's fact override states this receipt's items."""
-        override = self.dynamo.get_receipt_fact_override(image_id, receipt_id)
-        return override is not None and override.line_items is not None
+        """True when the owner's word locks this receipt's line items:
+        stated in its fact override, or copied here as owner-stated rows
+        (``DynamoClient.receipt_line_items_owner_locked``)."""
+        return self.dynamo.receipt_line_items_owner_locked(
+            image_id, receipt_id
+        )
 
     def _persist_worker_structure(
         self,

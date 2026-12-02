@@ -358,19 +358,69 @@ def _keep_copied_owner_stated_rows(
         for row in stored
     ):
         return None
+    # The items are the owner's and stay as they are; the verdict on
+    # them is this table's to keep current. A summary that changed since
+    # the copy must not leave a stale "match" hiding the receipt from the
+    # worklist, which filters on the stored status.
+    summary_dict, merchant = _summary_context(image_id, receipt_id)
+    recon = reconcile_detailed(
+        [{"price": float(row.price)} for row in stored], summary_dict
+    )
+    refreshed = [
+        replace(
+            row,
+            reconciliation_status=recon.status,
+            baseline_figures_agreeing=recon.baseline_figures_agreeing,
+            merchant_name=row.merchant_name or merchant,
+        )
+        for row in stored
+    ]
+    changed = [new for old, new in zip(stored, refreshed) if new != old]
+    if changed:
+        dynamo_client.add_receipt_line_items(changed)
     logger.info(
         "LINE_ITEM_OWNER_STATED %s:%d kept %d copied owner-stated items "
-        "(no override row in this table)",
+        "(no override row in this table; %d re-reconciled as %s)",
         image_id[:8],
         receipt_id,
         len(stored),
+        len(changed),
+        recon.status,
     )
     return {
         "items": len(stored),
         "deleted": 0,
         "reason": OWNER_STATED_COPIED,
-        "reconciliation": stored[0].reconciliation_status,
+        "reconciliation": recon.status,
+        "baseline_source": recon.baseline_source,
+        "baseline_figures_agreeing": recon.baseline_figures_agreeing,
     }
+
+
+def _summary_context(
+    image_id: str, receipt_id: int
+) -> tuple[dict[str, Any] | None, str | None]:
+    """The printed figures and merchant the stated rows reconcile against."""
+    try:
+        record = dynamo_client.get_receipt_summary(image_id, receipt_id)
+    except EntityNotFoundError:
+        logger.info(
+            "no summary for %s:%d; owner-stated items are no-baseline",
+            image_id[:8],
+            receipt_id,
+        )
+        return None, None
+    inner = getattr(record, "summary", None)
+    if inner is None:
+        return None, None
+    return (
+        {
+            "subtotal": getattr(inner, "subtotal", None),
+            "grand_total": getattr(inner, "grand_total", None),
+            "tax": getattr(inner, "tax", None),
+        },
+        getattr(inner, "merchant_name", None),
+    )
 
 
 # A statement replaced while its rows were being written is written
@@ -442,24 +492,7 @@ def _put_owner_stated_line_items(
     image_id: str, receipt_id: int, override: Any
 ) -> dict[str, Any]:
     """Replace the receipt's rows with one revision's stated items."""
-    summary_dict = None
-    merchant = None
-    try:
-        record = dynamo_client.get_receipt_summary(image_id, receipt_id)
-        inner = getattr(record, "summary", None)
-        if inner is not None:
-            summary_dict = {
-                "subtotal": getattr(inner, "subtotal", None),
-                "grand_total": getattr(inner, "grand_total", None),
-                "tax": getattr(inner, "tax", None),
-            }
-            merchant = getattr(inner, "merchant_name", None)
-    except EntityNotFoundError:
-        logger.info(
-            "no summary for %s:%d; owner-stated items are no-baseline",
-            image_id[:8],
-            receipt_id,
-        )
+    summary_dict, merchant = _summary_context(image_id, receipt_id)
 
     recon = reconcile_detailed(
         [{"price": float(it["price"])} for it in override.line_items],

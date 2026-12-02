@@ -21,6 +21,7 @@ from receipt_dynamo.data.shared_exceptions import (
 )
 from receipt_dynamo.entities.receipt_fact_override import (
     FACT_OVERRIDE_TYPE,
+    OWNER_STATED_EXTRACTOR_VERSION,
     ReceiptFactOverride,
     check_fact_revision,
     item_to_receipt_fact_override,
@@ -167,6 +168,55 @@ class _ReceiptFactOverride(FlattenedStandardMixin):
         )
         item = response.get("Item")
         return item_to_receipt_fact_override(item) if item else None
+
+    @handle_dynamodb_errors("receipt_line_items_owner_locked")
+    def receipt_line_items_owner_locked(
+        self, image_id: str, receipt_id: int
+    ) -> bool:
+        """True when no extractor may replace the receipt's line items.
+
+        Two cases, and every writer of RECEIPT_LINE_ITEM rows asks this
+        one question so they cannot disagree:
+
+        * the receipt's override states ``line_items``; or
+        * the receipt has NO override row and every stored row carries
+          ``owner-stated-v1`` -- a statement copied from the table it
+          was made on (overrides are written to the dev table only, the
+          rows they produce are mirrored). A retracted statement keeps
+          its fact-less override row, so its leftover rows never lock.
+        """
+        override = self.get_receipt_fact_override(image_id, receipt_id)
+        if override is not None:
+            return override.line_items is not None
+        response = self._client.query(
+            TableName=self.table_name,
+            KeyConditionExpression="PK = :pk AND begins_with(SK, :sk)",
+            ExpressionAttributeValues={
+                ":pk": {"S": f"IMAGE#{image_id}"},
+                ":sk": {"S": f"RECEIPT#{receipt_id:05d}#LINE_ITEM#"},
+            },
+            ProjectionExpression="extractor_version",
+            ConsistentRead=True,
+        )
+        rows = response.get("Items", [])
+        while response.get("LastEvaluatedKey"):
+            response = self._client.query(
+                TableName=self.table_name,
+                KeyConditionExpression="PK = :pk AND begins_with(SK, :sk)",
+                ExpressionAttributeValues={
+                    ":pk": {"S": f"IMAGE#{image_id}"},
+                    ":sk": {"S": f"RECEIPT#{receipt_id:05d}#LINE_ITEM#"},
+                },
+                ProjectionExpression="extractor_version",
+                ConsistentRead=True,
+                ExclusiveStartKey=response["LastEvaluatedKey"],
+            )
+            rows.extend(response.get("Items", []))
+        return bool(rows) and all(
+            row.get("extractor_version", {}).get("S")
+            == OWNER_STATED_EXTRACTOR_VERSION
+            for row in rows
+        )
 
     @handle_dynamodb_errors("delete_receipt_fact_override")
     def delete_receipt_fact_override(
