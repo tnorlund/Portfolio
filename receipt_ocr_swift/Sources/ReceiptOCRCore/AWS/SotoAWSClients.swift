@@ -269,6 +269,10 @@ public final class SotoDynamoClient: DynamoClientProtocol {
     ) async throws {
         // The owner stated this receipt's items (ReceiptFactOverride
         // `line_items`): they are the rows, and no decode replaces them.
+        // A statement made after this check is not lost either: the
+        // refine job's move to COMPLETED is a stream event routed to the
+        // line-item stage (receipt_dynamo_stream message_builder), which
+        // reads the override and rewrites the stated rows.
         if try await ownerStatedLineItems(
             imageId: imageId, receiptId: receiptId
         ) {

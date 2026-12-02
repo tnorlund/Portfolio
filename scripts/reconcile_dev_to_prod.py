@@ -65,6 +65,9 @@ from copy_dynamodb_dev_to_prod import (
 from receipt_dynamo import DynamoClient
 from receipt_dynamo.data._pulumi import load_env
 from receipt_dynamo.data.export_image import export_image
+from receipt_dynamo.entities.receipt_fact_override import (
+    OWNER_STATED_EXTRACTOR_VERSION,
+)
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -159,6 +162,9 @@ def _fingerprint_env(client: DynamoClient) -> dict:
     summaries = defaultdict(
         list
     )  # image_id -> [(receipt, ledger, bank_amount, bank_date, overrides)]
+    stated_items = defaultdict(
+        list
+    )  # image_id -> [(receipt, index, name, price, qty, unit, discount)]
     images = set()  # image_ids with an Image row (may be childless)
 
     def _scan(list_fn, sink):
@@ -332,6 +338,31 @@ def _fingerprint_env(client: DynamoClient) -> dict:
     # so its rows are stale/orphaned and would cause perpetual spurious REPLACEs.
     # Merchant/place state is mirrored via ReceiptPlace (fingerprinted above).
 
+    # Owner-stated line items (extractor_version "owner-stated-v1") are the
+    # exception to the note above: prod does NOT re-derive them. Its
+    # line-item updater keeps a copied owner-stated set when the receipt
+    # has no fact override row (which is always, in prod), so they are
+    # stable across a copy and are exactly what is lost if a correction
+    # confined to them never reaches prod. Extractor rows stay unhashed.
+    _scan(
+        client.list_receipt_line_items,
+        lambda b: [
+            stated_items[li.image_id].append(
+                (
+                    li.receipt_id,
+                    li.item_index,
+                    li.name,
+                    str(li.price),
+                    _opt(li.quantity),
+                    _opt(li.unit_price),
+                    bool(li.is_discount),
+                )
+            )
+            for li in b
+            if li.extractor_version == OWNER_STATED_EXTRACTOR_VERSION
+        ],
+    )
+
     # Include bare Image rows so childless shells are still ADD/REPLACE/DELETE'd
     # correctly (otherwise a prod Image with no children is invisible here and a
     # skip_existing copy would silently skip it).
@@ -349,6 +380,7 @@ def _fingerprint_env(client: DynamoClient) -> dict:
         | set(rows)
         | set(sections)
         | set(summaries)
+        | set(stated_items)
         | images
     )
     out = {}
@@ -371,6 +403,10 @@ def _fingerprint_env(client: DynamoClient) -> dict:
             "sections": sorted(sections[iid]),
             "summaries": sorted(summaries[iid]),
         }
+        if stated_items[iid]:
+            # Added only when present, so an image with no owner-stated
+            # items keeps the fingerprint it had before they existed.
+            payload["stated_items"] = sorted(stated_items[iid])
         fp = hashlib.sha256(
             json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
         ).hexdigest()

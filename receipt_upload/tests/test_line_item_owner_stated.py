@@ -20,6 +20,7 @@ from receipt_dynamo import DynamoClient
 from receipt_dynamo.entities.receipt_fact_override import (
     OWNER_STATED_EXTRACTOR_VERSION,
     ReceiptFactOverride,
+    owner_stated_line_items,
 )
 from receipt_dynamo.entities.receipt_line_item import ReceiptLineItem
 from receipt_dynamo.entities.receipt_summary import (
@@ -399,3 +400,88 @@ def test_a_statement_made_during_an_extractor_pass_wins(client, monkeypatch):
     assert [row.name for row in stored(client)] == [
         item["name"] for item in STATED
     ]
+
+
+def test_copied_owner_stated_rows_survive_where_no_override_exists(client):
+    """The dev-to-prod mirror copies stated rows but never the override
+    (the data layer refuses that write), so the destination's own
+    recompute must keep them instead of re-deriving the rows."""
+    client.upsert_receipt_summary(summary())
+    copied = owner_stated_line_items(
+        ReceiptFactOverride(
+            image_id=IMAGE_ID,
+            receipt_id=RECEIPT_ID,
+            line_items=STATED,
+            line_items_reference="stated on the source table",
+        ),
+        merchant_name=MERCHANT,
+        reconciliation_status="match",
+    )
+    client.add_receipt_line_items(copied)
+
+    result = line_item_processor.update_receipt_line_items(
+        IMAGE_ID, RECEIPT_ID
+    )
+
+    # No words or ITEMS section here: without the rule this pass would
+    # delete every row as "no-items-zone".
+    assert result["reason"] == "owner-stated-copied"
+    assert result["items"] == 4 and result["deleted"] == 0
+    assert [row.name for row in stored(client)] == [
+        item["name"] for item in STATED
+    ]
+
+
+def test_extractor_rows_without_an_override_are_still_rederived(client):
+    client.upsert_receipt_summary(summary())
+    client.add_receipt_line_items([extractor_row(0), extractor_row(1)])
+
+    result = line_item_processor.update_receipt_line_items(
+        IMAGE_ID, RECEIPT_ID
+    )
+
+    assert result["reason"] == "no-items-zone"
+    assert stored(client) == []
+
+
+def test_a_statement_made_then_retracted_mid_pass_leaves_no_stated_rows(
+    client, monkeypatch
+):
+    """Stated during the extractor pass, then retracted while the stage
+    was putting the stated rows back: the stale rows must not stay."""
+    client.upsert_receipt_summary(summary())
+    real_delete = client.delete_receipt_line_items_for_receipt
+    real_add = client.add_receipt_line_items
+    made = []
+
+    def state_during_extraction(image_id, receipt_id):
+        if not made:
+            made.append(state(client))
+        return real_delete(image_id, receipt_id)
+
+    def retract_during_repair(entities):
+        real_add(entities)
+        if len(made) == 1:
+            made.append(True)
+            client.update_receipt_fact_override(
+                made[0].with_fact("line_items", None, None, revision=2),
+                expected_revision=1,
+            )
+
+    monkeypatch.setattr(
+        client,
+        "delete_receipt_line_items_for_receipt",
+        state_during_extraction,
+    )
+    monkeypatch.setattr(
+        client, "add_receipt_line_items", retract_during_repair
+    )
+
+    result = line_item_processor.update_receipt_line_items(
+        IMAGE_ID, RECEIPT_ID
+    )
+
+    assert result["reason"] == "no-items-zone"
+    assert stored(client) == []
+    record = client.get_receipt_summary(IMAGE_ID, RECEIPT_ID)
+    assert record.summary.item_count == 0

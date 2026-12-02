@@ -536,3 +536,39 @@ def test_invalid_line_items_are_refused_without_a_write(server, client, value):
 
     assert "error" in result
     assert client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID) is None
+
+
+def test_a_statement_read_back_can_be_edited_and_resubmitted(server, client):
+    """The stored form carries explicit nulls for the optional numbers;
+    the tool schema must accept what the tools themselves return."""
+    created = set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+    )
+    returned = created["override"]["line_item_facts"]["line_items"]
+    assert returned[0]["quantity"] is None
+
+    item_schema = {
+        tool.name: tool.inputSchema
+        for tool in asyncio.run(server.list_tools())
+    }["set_receipt_fact"]["properties"]["value"]["items"]
+    for name in ("quantity", "unit_price"):
+        assert "null" in item_schema["properties"][name]["type"]
+
+    returned[0]["name"] = "BLOOM PEACH MANGO"
+    updated = set_fact(
+        server,
+        field="line_items",
+        value=returned,
+        reference="name corrected",
+        expected=1,
+    )
+    assert updated["action"] == "updated"
+    assert (
+        client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID).line_items[0][
+            "name"
+        ]
+        == "BLOOM PEACH MANGO"
+    )
