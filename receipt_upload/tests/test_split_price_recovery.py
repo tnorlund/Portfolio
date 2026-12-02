@@ -52,7 +52,9 @@ from receipt_upload.line_items.blocks import (
 )
 from receipt_upload.line_items.geometry import (
     _repair_token_class,
+    evaluate_items_zone,
     extract_items,
+    reconcile_detailed,
     reconcile_extracted_items,
 )
 
@@ -711,6 +713,48 @@ def test_cancelling_errors_do_not_reconcile() -> None:
     )
 
     assert _prices(words, {"subtotal": 8.99}) == [3.00]
+
+
+def test_repair_counted_with_a_discount_reports_the_sum_it_was_accepted_on() -> (
+    None
+):
+    """#1770 round 4. 3.00 + a shattered 1.01 - a 1.00 coupon against a
+    printed 3.01: the repair reconciles only once the coupon counts.
+
+    The public result must be that same discount-aware sum. The Swift
+    zone evaluator and structure pipeline still excluded every discount,
+    so they reported 4.01 "near" for a decode the repair had reconciled
+    at 3.01 -- worse than the unrepaired receipt's tolerant match. The
+    summary-bearing parity cases pin the public result on both sides;
+    this pins what Python reports.
+    """
+    words = (
+        _ANCHOR
+        + _row(1, 0.50, ["GUM", "MINT"], ["1.", "01F"])
+        + _row(2, 0.40, ["STORE", "COUPON"], ["-1.00"])
+    )
+    summary = {"subtotal": 3.01, "tax": None, "grand_total": None}
+    line_ids = {w["line_id"] for w in words}
+    items, _ = extract_items(words, line_ids, summary)
+
+    assert sorted((i["price"], i["is_discount"]) for i in items) == [
+        (-1.00, True),
+        (1.01, False),
+        (3.00, False),
+    ]
+    result = reconcile_extracted_items(items, summary)
+    assert (result.status, result.item_sum) == ("match", 3.01)
+    zone = evaluate_items_zone(words, summary, line_ids)
+    assert (zone["status"], zone["items_sum"], zone["delta"]) == (
+        "match",
+        3.01,
+        0.0,
+    )
+    # with every discount excluded the same decode reads 4.01 "near"
+    excluded = reconcile_detailed(
+        [i for i in items if not i["is_discount"]], summary
+    )
+    assert (excluded.status, excluded.item_sum) == ("near", 4.01)
 
 
 def test_a_join_after_a_sign_is_refused() -> None:

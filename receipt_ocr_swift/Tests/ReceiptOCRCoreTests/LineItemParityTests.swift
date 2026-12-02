@@ -208,6 +208,12 @@ import Testing
         /// summary the decode is given (nil = decode without one).
         let summary: ExpectedSummary?
         let items: [ExpectedItem]
+        /// Summary-bearing cases only: the PUBLIC result for the decode
+        /// (reconcile_extracted_items / evaluate_items_zone), so a caller
+        /// reporting a different sum from the one the repair was accepted
+        /// on fails here even when the item list agrees.
+        let reconcile: ExpectedReconcile?
+        let zone: ExpectedZoneEval?
 
         enum CodingKeys: String, CodingKey {
             case name = "case"
@@ -215,6 +221,8 @@ import Testing
             case itemsLineIds = "items_line_ids"
             case summary
             case items
+            case reconcile
+            case zone
         }
     }
 
@@ -345,9 +353,10 @@ import Testing
                 filtered, exp.itemsWithSummary, label: "filtered"
             )
 
-            // 3. #1324 three-figure reconciliation baseline + grade.
-            let recon = reconcileLineItemsDetailed(
-                items: filtered.filter { !$0.isDiscount }, summary: summary
+            // 3. #1324 three-figure reconciliation baseline + grade, as the
+            // public discount-aware result (reconcile_extracted_items).
+            let recon = reconcileExtractedLineItems(
+                items: filtered, summary: summary
             )
             if recon.status != exp.reconcile.status {
                 receiptFailures.append(
@@ -520,6 +529,44 @@ import Testing
             failures += diffItems(
                 got, testCase.items, label: "guard[\(testCase.name)]"
             )
+            let label = "guard[\(testCase.name)]"
+            if let want = testCase.reconcile {
+                let rec = reconcileExtractedLineItems(
+                    items: got, summary: testCase.summary?.asSummary
+                )
+                if rec.status != want.status
+                    || !eq2(rec.itemSum, want.itemSum)
+                    || !eq2(rec.baseline, want.baseline)
+                    || rec.baselineSource != want.baselineSource
+                    || rec.baselineFiguresAgreeing
+                        != want.baselineFiguresAgreeing
+                {
+                    failures.append(
+                        "\(label): reconcile \(rec.status) "
+                            + "\(fmt(rec.itemSum)) != \(want.status) "
+                            + "\(fmt(want.itemSum))"
+                    )
+                }
+            }
+            if let want = testCase.zone {
+                let zone = evaluateItemsZone(
+                    words: testCase.words,
+                    summary: testCase.summary?.asSummary,
+                    lineIds: Set(testCase.itemsLineIds)
+                )
+                if zone.status != want.status
+                    || !eq2(zone.itemsSum, want.itemsSum)
+                    || !eq2(zone.baseline, want.baseline)
+                    || !eq2(zone.delta, want.delta)
+                    || zone.nItems != want.nItems
+                {
+                    failures.append(
+                        "\(label): zone \(zone.status) "
+                            + "\(fmt(zone.itemsSum)) != \(want.status) "
+                            + "\(fmt(want.itemsSum))"
+                    )
+                }
+            }
         }
         #expect(
             failures.isEmpty,

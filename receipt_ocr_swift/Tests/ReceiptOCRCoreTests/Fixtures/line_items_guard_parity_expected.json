@@ -7685,7 +7685,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 8.79,
+   "baseline": 8.79,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 8.79,
+   "baseline": 8.79,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_join_dollars_dot_cents",
@@ -7771,7 +7785,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 8.99,
+   "baseline": 8.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 8.99,
+   "baseline": 8.99,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_join_one_cent_off",
@@ -7855,7 +7883,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 8.8,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 8.8,
+   "delta": -5.8,
+   "n_items": 1
+  }
  },
  {
   "case": "gated_leading_dot_flagged",
@@ -7941,7 +7983,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.88,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.88,
+   "baseline": 3.88,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_leading_dot_bare",
@@ -8027,7 +8083,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.99,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.99,
+   "baseline": 3.99,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_leading_dot_dollar_sign",
@@ -8113,7 +8183,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.5,
+   "baseline": 3.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.5,
+   "baseline": 3.5,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_leading_dot_split_flag",
@@ -8207,7 +8291,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.88,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.88,
+   "baseline": 3.88,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_leading_dot_short_name",
@@ -8285,7 +8383,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.88,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.88,
+   "baseline": 3.88,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_leading_dot_hyphen_name",
@@ -8363,7 +8475,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.88,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.88,
+   "baseline": 3.88,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_leading_dot_cjk_name",
@@ -8441,7 +8567,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.88,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.88,
+   "baseline": 3.88,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_leading_dot_with_quantity",
@@ -8535,7 +8675,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.88,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.88,
+   "baseline": 3.88,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_leading_dot_wrong_total",
@@ -8611,7 +8765,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 9.0,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 9.0,
+   "delta": -6.0,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_integer",
@@ -8687,7 +8855,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_negative",
@@ -8763,7 +8945,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_unicode_minus",
@@ -8839,7 +9035,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_fullwidth_minus",
@@ -8915,7 +9125,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_en_dash",
@@ -8991,7 +9215,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_euro_dollars",
@@ -9067,7 +9305,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_yen_dollars",
@@ -9143,7 +9395,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_fullwidth_dollars",
@@ -9219,7 +9485,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_arabic_dollars",
@@ -9295,7 +9575,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_superscript",
@@ -9371,7 +9665,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_sign",
@@ -9455,7 +9763,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_unicode_sign",
@@ -9539,7 +9861,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_z_glyph",
@@ -9615,7 +9951,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.5,
+   "delta": -0.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_o_glyph",
@@ -9691,7 +10041,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.5,
+   "delta": -0.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_mixed_glyph",
@@ -9767,7 +10131,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.5,
+   "delta": -0.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_sep_join_after_integer",
@@ -9851,7 +10229,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_sep_join_after_unicode_minus",
@@ -9935,7 +10327,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_free_row_after_integer",
@@ -10019,7 +10425,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.0,
+   "baseline": 3.0,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.0,
+   "baseline": 3.0,
+   "delta": 0.0,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_free_restore_after_integer",
@@ -10095,7 +10515,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.0,
+   "baseline": 3.0,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.0,
+   "baseline": 3.0,
+   "delta": 0.0,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_us_dollars",
@@ -10171,7 +10605,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_free_row_after_us_dollars",
@@ -10247,7 +10695,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.0,
+   "baseline": 3.0,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.0,
+   "baseline": 3.0,
+   "delta": 0.0,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_devanagari",
@@ -10323,7 +10785,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_bengali",
@@ -10399,7 +10875,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_thai_digit",
@@ -10475,7 +10965,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_cjk_numeral",
@@ -10551,7 +11055,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_roman_numeral",
@@ -10627,7 +11145,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_circled_digit",
@@ -10703,7 +11235,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_quoted_digit",
@@ -10779,7 +11325,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_credit_marker",
@@ -10855,7 +11415,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_currency_code",
@@ -10931,7 +11505,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_glyph_credit",
@@ -11007,7 +11595,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_wrapped_glyph",
@@ -11083,7 +11685,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_percent",
@@ -11159,7 +11775,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.88,
+   "delta": -0.88,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_parenthesized",
@@ -11235,7 +11865,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_cents_after_plus",
@@ -11311,7 +11955,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.99,
+   "delta": -0.99,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_join_after_currency_sign",
@@ -11403,7 +12061,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.5,
+   "delta": -2.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_join_after_sign_currency",
@@ -11495,7 +12167,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.5,
+   "delta": -2.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_join_after_unicode_currency_sign",
@@ -11587,7 +12273,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.5,
+   "delta": -2.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_join_after_negative_integer",
@@ -11679,7 +12379,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.5,
+   "delta": -2.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_join_after_bare_integer",
@@ -11771,7 +12485,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.5,
+   "delta": -2.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_glyph_join_after_currency",
@@ -11863,7 +12591,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.5,
+   "delta": -2.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_original_join_after_sign",
@@ -11955,7 +12697,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 8.79,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 8.79,
+   "delta": -5.79,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_original_join_after_currency_sign",
@@ -12047,7 +12803,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 8.79,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 8.79,
+   "delta": -5.79,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_original_join_with_devanagari_on_band",
@@ -12139,7 +12909,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 8.79,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 8.79,
+   "delta": -5.79,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_free_row_after_currency_sign",
@@ -12231,7 +13015,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.0,
+   "baseline": 3.0,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.0,
+   "baseline": 3.0,
+   "delta": 0.0,
+   "n_items": 1
+  }
  },
  {
   "case": "gated_unit_word_before_price",
@@ -12325,7 +13123,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.99,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.99,
+   "baseline": 3.99,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_cents_token_before_price",
@@ -12411,7 +13223,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.05,
+   "baseline": 3.05,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.05,
+   "baseline": 3.05,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_sku_before_name",
@@ -12505,7 +13331,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.1,
+   "baseline": 3.1,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.1,
+   "baseline": 3.1,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_accented_name",
@@ -12583,7 +13423,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.99,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.99,
+   "baseline": 3.99,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_cjk_numeral_inside_name",
@@ -12661,7 +13515,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.99,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.99,
+   "baseline": 3.99,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_abbreviated_name",
@@ -12747,7 +13615,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.99,
+   "baseline": 3.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.99,
+   "baseline": 3.99,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "refuse_leading_dot_alone",
@@ -12806,7 +13688,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.14,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.14,
+   "delta": -0.14,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_unit_only",
@@ -12873,7 +13769,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.88,
+   "delta": -0.88,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_symbol_name",
@@ -12940,7 +13850,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.88,
+   "delta": -0.88,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_before_minus",
@@ -13024,7 +13948,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.49,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.49,
+   "delta": -0.49,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_before_word",
@@ -13108,7 +14046,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.88,
+   "delta": -0.88,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_you_saved",
@@ -13184,7 +14136,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.5,
+   "delta": -0.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_coupon",
@@ -13260,7 +14226,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.5,
+   "delta": -0.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_percent_off",
@@ -13344,7 +14324,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.5,
+   "delta": -0.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_one_decimal",
@@ -13420,7 +14414,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.5,
+   "delta": -0.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_three_decimals",
@@ -13496,7 +14504,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.12,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.12,
+   "delta": -0.12,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_comma",
@@ -13572,7 +14594,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.49,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.49,
+   "delta": -0.49,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_fullwidth_digits",
@@ -13648,7 +14684,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.88,
+   "delta": -0.88,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_arabic_digits",
@@ -13724,7 +14774,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.88,
+   "delta": -0.88,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_info_separator",
@@ -13800,7 +14864,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.88,
+   "delta": -0.88,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_zero_width_space",
@@ -13876,7 +14954,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.88,
+   "delta": -0.88,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_leading_dot_signed",
@@ -13952,7 +15044,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.88,
+   "delta": -0.88,
+   "n_items": 1
+  }
  },
  {
   "case": "descriptive_net_weight_unproven",
@@ -14028,7 +15134,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 4.1,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 4.1,
+   "delta": -1.1,
+   "n_items": 1
+  }
  },
  {
   "case": "descriptive_quantity_unproven",
@@ -14096,7 +15216,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 4.1,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 4.1,
+   "delta": -1.1,
+   "n_items": 1
+  }
  },
  {
   "case": "descriptive_interest_unproven",
@@ -14172,7 +15306,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 4.1,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 4.1,
+   "delta": -1.1,
+   "n_items": 1
+  }
  },
  {
   "case": "descriptive_mfr_cpn_unproven",
@@ -14248,7 +15396,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 4.1,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 4.1,
+   "delta": -1.1,
+   "n_items": 1
+  }
  },
  {
   "case": "descriptive_net_weight_fits",
@@ -14334,7 +15496,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.88,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.88,
+   "baseline": 3.88,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_flagged_cents",
@@ -14428,7 +15604,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.5,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.5,
+   "baseline": 5.5,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_separator_only",
@@ -14522,7 +15712,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.88,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.88,
+   "baseline": 3.88,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_separator_split_flag",
@@ -14624,7 +15828,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.88,
+   "baseline": 3.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.88,
+   "baseline": 3.88,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_glyph_repair",
@@ -14718,7 +15936,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.5,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.5,
+   "baseline": 5.5,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_glyph_split_flag",
@@ -14820,7 +16052,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.5,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.5,
+   "baseline": 5.5,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "gated_glyph_one_cent_off",
@@ -14904,7 +16150,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.51,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.51,
+   "delta": -2.51,
+   "n_items": 1
+  }
  },
  {
   "case": "gated_size_before_shattered_price",
@@ -14998,7 +16258,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.5,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.5,
+   "baseline": 5.5,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "refuse_join_not_at_band_end",
@@ -15090,7 +16364,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.5,
+   "delta": -2.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_join_after_sign",
@@ -15182,7 +16470,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.5,
+   "delta": -2.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_join_after_unicode_sign",
@@ -15274,7 +16576,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.5,
+   "delta": -2.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_glyph_unit_dollars",
@@ -15358,7 +16674,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 3.0,
+   "baseline": 3.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 3.0,
+   "baseline": 3.5,
+   "delta": -0.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_glyph_fullwidth_dollars",
@@ -15442,7 +16772,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 5.5,
+   "delta": -2.5,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_zero_repair_without_flag",
@@ -15570,7 +16914,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.5,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.5,
+   "baseline": 5.5,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "free_row_with_flag",
@@ -15708,7 +17066,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.5,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.5,
+   "baseline": 5.5,
+   "delta": 0.0,
+   "n_items": 3
+  }
  },
  {
   "case": "free_row_leading_dot_split_flag",
@@ -15838,7 +17210,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.5,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.5,
+   "baseline": 5.5,
+   "delta": 0.0,
+   "n_items": 3
+  }
  },
  {
   "case": "free_row_on_an_already_exact_receipt",
@@ -15932,7 +17318,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.0,
+   "baseline": 3.0,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.0,
+   "baseline": 3.0,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "refuse_free_row_on_inexact_receipt",
@@ -16016,7 +17416,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 9.0,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 9.0,
+   "delta": -6.0,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_free_row_discount",
@@ -16092,7 +17506,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.0,
+   "baseline": 3.0,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.0,
+   "baseline": 3.0,
+   "delta": 0.0,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_free_row_nameless",
@@ -16151,7 +17579,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.0,
+   "baseline": 3.0,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.0,
+   "baseline": 3.0,
+   "delta": 0.0,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_repair_on_discount_row",
@@ -16271,7 +17713,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.5,
+   "baseline": 5.5,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.5,
+   "baseline": 5.5,
+   "delta": 0.0,
+   "n_items": 2
+  }
  },
  {
   "case": "refuse_cancelling_repairs",
@@ -16389,7 +17845,21 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 3.0,
+   "baseline": 8.99,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 3.0,
+   "baseline": 8.99,
+   "delta": -5.99,
+   "n_items": 1
+  }
  },
  {
   "case": "narrower_tier_is_not_displaced",
@@ -16517,7 +17987,725 @@
      9
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 8.79,
+   "baseline": 8.79,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 8.79,
+   "baseline": 8.79,
+   "delta": 0.0,
+   "n_items": 2
+  }
+ },
+ {
+  "case": "repair_counted_with_discount_subtotal",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "1.",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "01F",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "STORE",
+    "x": 0.05,
+    "y_mid": 0.4,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "COUPON",
+    "x": 0.15000000000000002,
+    "y_mid": 0.4,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": "-1.00",
+    "x": 0.7,
+    "y_mid": 0.4,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.01,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "STORE COUPON",
+    "price": -1.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": true,
+    "name_quality": null,
+    "line_ids": [
+     2
+    ]
+   },
+   {
+    "name": "GUM MINT",
+    "price": 1.01,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.01,
+   "baseline": 3.01,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.01,
+   "baseline": 3.01,
+   "delta": 0.0,
+   "n_items": 3
+  }
+ },
+ {
+  "case": "repair_counted_with_discount_three_figures",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "1.",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "01F",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "STORE",
+    "x": 0.05,
+    "y_mid": 0.4,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "COUPON",
+    "x": 0.15000000000000002,
+    "y_mid": 0.4,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": "-1.00",
+    "x": 0.7,
+    "y_mid": 0.4,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.01,
+   "tax": 0.24,
+   "grand_total": 3.25
+  },
+  "items": [
+   {
+    "name": "STORE COUPON",
+    "price": -1.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": true,
+    "name_quality": null,
+    "line_ids": [
+     2
+    ]
+   },
+   {
+    "name": "GUM MINT",
+    "price": 1.01,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.01,
+   "baseline": 3.01,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 3
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.01,
+   "baseline": 3.01,
+   "delta": 0.0,
+   "n_items": 3
+  }
+ },
+ {
+  "case": "repair_counted_with_discount_grand_total",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "1.",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 4,
+    "text": "01F",
+    "x": 0.74,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "STORE",
+    "x": 0.05,
+    "y_mid": 0.4,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "COUPON",
+    "x": 0.15000000000000002,
+    "y_mid": 0.4,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": "-1.00",
+    "x": 0.7,
+    "y_mid": 0.4,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2,
+   9
+  ],
+  "summary": {
+   "subtotal": null,
+   "tax": 0.24,
+   "grand_total": 3.25
+  },
+  "items": [
+   {
+    "name": "STORE COUPON",
+    "price": -1.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": true,
+    "name_quality": null,
+    "line_ids": [
+     2
+    ]
+   },
+   {
+    "name": "GUM MINT",
+    "price": 1.01,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.01,
+   "baseline": 3.01,
+   "baseline_source": "grand_total_minus_tax",
+   "baseline_figures_agreeing": 2
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.01,
+   "baseline": 3.01,
+   "delta": 0.0,
+   "n_items": 3
+  }
+ },
+ {
+  "case": "discount_counted_without_repair",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "1.01",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "STORE",
+    "x": 0.05,
+    "y_mid": 0.4,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "COUPON",
+    "x": 0.15000000000000002,
+    "y_mid": 0.4,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": "-1.00",
+    "x": 0.7,
+    "y_mid": 0.4,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2,
+   9
+  ],
+  "summary": {
+   "subtotal": 3.01,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "STORE COUPON",
+    "price": -1.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": true,
+    "name_quality": null,
+    "line_ids": [
+     2
+    ]
+   },
+   {
+    "name": "GUM MINT",
+    "price": 1.01,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 3.01,
+   "baseline": 3.01,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 3.01,
+   "baseline": 3.01,
+   "delta": 0.0,
+   "n_items": 3
+  }
+ },
+ {
+  "case": "discount_not_counted_when_excluding_matches",
+  "words": [
+   {
+    "line_id": 9,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.05,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.15000000000000002,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 9,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.7,
+    "y_mid": 0.6,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.05,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.15000000000000002,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "1.01",
+    "x": 0.7,
+    "y_mid": 0.5,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "STORE",
+    "x": 0.05,
+    "y_mid": 0.4,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "COUPON",
+    "x": 0.15000000000000002,
+    "y_mid": 0.4,
+    "h": 0.012
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": "-1.00",
+    "x": 0.7,
+    "y_mid": 0.4,
+    "h": 0.012
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2,
+   9
+  ],
+  "summary": {
+   "subtotal": 4.01,
+   "tax": null,
+   "grand_total": null
+  },
+  "items": [
+   {
+    "name": "STORE COUPON",
+    "price": -1.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": true,
+    "name_quality": null,
+    "line_ids": [
+     2
+    ]
+   },
+   {
+    "name": "GUM MINT",
+    "price": 1.01,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1
+    ]
+   },
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     9
+    ]
+   }
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 4.01,
+   "baseline": 4.01,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 4.01,
+   "baseline": 4.01,
+   "delta": 0.0,
+   "n_items": 3
+  }
  },
  {
   "case": "refuse_stacked_dimension_5.00",
@@ -16577,7 +18765,21 @@
      2
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.0,
+   "baseline": 5.0,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.0,
+   "baseline": 5.0,
+   "delta": 0.0,
+   "n_items": 1
+  }
  },
  {
   "case": "refuse_stacked_dimension_5.25",
@@ -16637,7 +18839,21 @@
      2
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "near",
+   "item_sum": 5.0,
+   "baseline": 5.25,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "near",
+   "items_sum": 5.0,
+   "baseline": 5.25,
+   "delta": -0.25,
+   "n_items": 1
+  }
  },
  {
   "case": "cvs_zone_printed_totals",
@@ -17193,7 +19409,21 @@
      10
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.88,
+   "baseline": 5.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 3
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.88,
+   "baseline": 5.88,
+   "delta": 0.0,
+   "n_items": 4
+  }
  },
  {
   "case": "cvs_zone_subtotal_only",
@@ -17749,7 +19979,21 @@
      10
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.88,
+   "baseline": 5.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.88,
+   "baseline": 5.88,
+   "delta": 0.0,
+   "n_items": 4
+  }
  },
  {
   "case": "cvs_zone_wrong_subtotal",
@@ -18255,7 +20499,21 @@
    "tax": null,
    "grand_total": null
   },
-  "items": []
+  "items": [],
+  "reconcile": {
+   "status": "mismatch",
+   "item_sum": 0,
+   "baseline": 6.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "mismatch",
+   "items_sum": 0,
+   "baseline": 6.88,
+   "delta": -6.88,
+   "n_items": 0
+  }
  },
  {
   "case": "cvs_zone_no_summary",
@@ -18757,7 +21015,21 @@
    29
   ],
   "summary": null,
-  "items": []
+  "items": [],
+  "reconcile": {
+   "status": "no-baseline",
+   "item_sum": null,
+   "baseline": null,
+   "baseline_source": null,
+   "baseline_figures_agreeing": null
+  },
+  "zone": {
+   "status": "no-baseline",
+   "items_sum": null,
+   "baseline": null,
+   "delta": null,
+   "n_items": 0
+  }
  },
  {
   "case": "cvs_zone_clearer_glyph",
@@ -19313,6 +21585,20 @@
      10
     ]
    }
-  ]
+  ],
+  "reconcile": {
+   "status": "match",
+   "item_sum": 5.88,
+   "baseline": 5.88,
+   "baseline_source": "subtotal",
+   "baseline_figures_agreeing": 1
+  },
+  "zone": {
+   "status": "match",
+   "items_sum": 5.88,
+   "baseline": 5.88,
+   "delta": 0.0,
+   "n_items": 4
+  }
  }
 ]

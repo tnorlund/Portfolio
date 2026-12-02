@@ -25,9 +25,9 @@ Per receipt the expectations carry:
     from the hand-labeled ``printed_subtotal`` / ``printed_total`` in
     ``line_items_golden.json``.
 ``reconcile``
-    ``geometry.reconcile_detailed`` over the non-discount filtered items:
-    status plus the #1324 ``baseline_source`` / ``baseline_figures_agreeing``
-    grade.
+    ``geometry.reconcile_extracted_items`` over the filtered items (the
+    discount-aware public result): status plus the #1324
+    ``baseline_source`` / ``baseline_figures_agreeing`` grade.
 ``printed``
     ``find_printed_grand_total`` / ``find_printed_subtotal`` (#1321) over
     the fixture's words, which pins the shared summary-keyword vocabulary
@@ -46,9 +46,10 @@ from receipt_dynamo.entities.receipt_summary import (
     find_printed_subtotal,
 )
 from receipt_upload.line_items.geometry import (
+    evaluate_items_zone,
     extract_items,
     propose_items_boundary_extension,
-    reconcile_detailed,
+    reconcile_extracted_items,
 )
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -143,10 +144,12 @@ def build_expectations(ocr_fixture: dict, golden_fixture: dict) -> list[dict]:
 
         items, _ = extract_items(words, zone)
         filtered, _ = extract_items(words, zone, summary=summary)
-        result = reconcile_detailed(
-            [item for item in filtered if not item.get("is_discount")],
-            summary,
-        )
+        # The PUBLIC reconciliation: discount-aware, as the cloud writer
+        # (line_item_processor) and evaluate_items_zone compute it. The
+        # gated price repair accepts a decode on this same sum, so a
+        # caller that excluded every discount would report a different
+        # result from the one the repair was accepted on.
+        result = reconcile_extracted_items(filtered, summary)
         facade = [FixtureWord(raw) for raw in words]
 
         expected.append(
@@ -824,6 +827,10 @@ def build_gated_repair_cases() -> list[dict]:
 
     def add(name: str, words: list[dict], line_ids: list[int], summary):
         items, _ = extract_items(words, set(line_ids), summary=summary)
+        # The public result a caller reports for this decode, not only
+        # the item list: reconcile_extracted_items and evaluate_items_zone.
+        result = reconcile_extracted_items(items, summary)
+        zone = evaluate_items_zone(words, summary, set(line_ids))
         cases.append(
             {
                 "case": name,
@@ -831,6 +838,22 @@ def build_gated_repair_cases() -> list[dict]:
                 "items_line_ids": line_ids,
                 "summary": summary,
                 "items": [dump_item(i) for i in items],
+                "reconcile": {
+                    "status": result.status,
+                    "item_sum": result.item_sum,
+                    "baseline": result.baseline,
+                    "baseline_source": result.baseline_source,
+                    "baseline_figures_agreeing": (
+                        result.baseline_figures_agreeing
+                    ),
+                },
+                "zone": {
+                    "status": zone["status"],
+                    "items_sum": zone["items_sum"],
+                    "baseline": zone["baseline"],
+                    "delta": zone["delta"],
+                    "n_items": zone["n_items"],
+                },
             }
         )
 
@@ -846,6 +869,48 @@ def build_gated_repair_cases() -> list[dict]:
             sorted({w["line_id"] for w in words}),
             {"subtotal": subtotal, "tax": None, "grand_total": None},
         )
+    # A repair that reconciles only once a discount is counted (#1770
+    # round 4): 3.00 + shattered 1.01 - 1.00 coupon against 3.01. The
+    # repair is accepted on the discount-aware sum, so the public result
+    # must be that same 3.01 match -- with every discount excluded it was
+    # reported as 4.01 "near", worse than the unrepaired tolerant match.
+    discounted = (
+        priced_row(9, 0.60, ["REAL", "WIDGET"], ["3.00"])
+        + priced_row(1, 0.50, ["GUM", "MINT"], ["1.", "01F"])
+        + priced_row(2, 0.40, ["STORE", "COUPON"], ["-1.00"])
+    )
+    for label, summary in (
+        ("subtotal", {"subtotal": 3.01, "tax": None, "grand_total": None}),
+        (
+            "three_figures",
+            {"subtotal": 3.01, "tax": 0.24, "grand_total": 3.25},
+        ),
+        ("grand_total", {"subtotal": None, "tax": 0.24, "grand_total": 3.25}),
+    ):
+        add(
+            f"repair_counted_with_discount_{label}",
+            discounted,
+            [1, 2, 9],
+            summary,
+        )
+    # ... and discount-aware reconciliation with no repair involved.
+    plain = (
+        priced_row(9, 0.60, ["REAL", "WIDGET"], ["3.00"])
+        + priced_row(1, 0.50, ["GUM", "MINT"], ["1.01"])
+        + priced_row(2, 0.40, ["STORE", "COUPON"], ["-1.00"])
+    )
+    add(
+        "discount_counted_without_repair",
+        plain,
+        [1, 2, 9],
+        {"subtotal": 3.01, "tax": None, "grand_total": None},
+    )
+    add(
+        "discount_not_counted_when_excluding_matches",
+        plain,
+        [1, 2, 9],
+        {"subtotal": 4.01, "tax": None, "grand_total": None},
+    )
     # The stacked layout from the review: a dimension over its real price.
     stacked = priced_row(1, 0.50, ["BOLT", "ZINC"], [])
     stacked += [

@@ -317,8 +317,10 @@ public func buildOnDeviceReceiptStructure(
         : extractLineItems(
             words: zoneWords, zoneLineIds: itemsLineIds, summary: summary
         )
-    let reconciliation = reconcileLineItemsDetailed(
-        items: decoded.filter { !$0.isDiscount }, summary: summary
+    // Discount-aware, as the cloud writer reconciles: the same sum the
+    // gated price repair inside `extractLineItems` accepts a decode on.
+    let reconciliation = reconcileExtractedLineItems(
+        items: decoded, summary: summary
     )
     let lineItems = decoded.enumerated().map { index, item in
         ReceiptLineItemPayload(

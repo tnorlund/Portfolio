@@ -31,17 +31,17 @@ let boundaryReconRank: [String: Int] = [
     "match": 0, "near": 1, "mismatch": 2,
 ]
 
-/// Port of `geometry.evaluate_items_zone`. Discounts are excluded from the
-/// arithmetic, matching every canonical line-item writer.
+/// Port of `geometry.evaluate_items_zone`. The printed total is a
+/// constraint: discount lines in ITEMS count when they close the delta
+/// (`reconcileExtractedLineItems`), exactly as the Python evaluator and
+/// the cloud line-item writer reconcile.
 public func evaluateItemsZone(
     words: [ZoneWord], summary: LineItemSummary?, lineIds: Set<Int>
 ) -> ItemsZoneEvaluation {
     let items = extractLineItems(
         words: words, zoneLineIds: lineIds, summary: summary
     )
-    let result = reconcileLineItemsDetailed(
-        items: items.filter { !$0.isDiscount }, summary: summary
-    )
+    let result = reconcileExtractedLineItems(items: items, summary: summary)
     var delta: Double?
     if let sum = result.itemSum, let base = result.baseline {
         delta = pythonRound2(sum - base)

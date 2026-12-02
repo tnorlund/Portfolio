@@ -334,14 +334,22 @@ private func lexLess(_ a: [Int], _ b: [Int]) -> Bool {
     return a.count < b.count
 }
 
-/// Port of `geometry.reconcile_extracted_items`: discounts are excluded
-/// from the sum unless counting a subset of them strictly shrinks |delta|
-/// and improves the status.
-func reconcileExtractedItems(
-    _ items: [ParsedBand], summary: LineItemSummary?
+/// Port of `geometry.reconcile_extracted_items`: the PUBLIC reconciliation
+/// of a decode. Discounts are excluded from the sum unless counting a
+/// subset of them strictly shrinks |delta| and improves the status (BOGO /
+/// void / coupon lines that already sit in ITEMS are the arithmetic).
+///
+/// Every caller that reports a status for decoded items uses this one
+/// function -- the printed-total constraint, the gated price repair,
+/// `evaluateItemsZone` and the on-device structure pipeline -- because the
+/// repair accepts a decode on exactly this sum. A caller that excluded
+/// every discount reported 4.01 "near" for a receipt the repair had
+/// reconciled at 3.01 (3.00 + a repaired 1.01 - a 1.00 coupon).
+public func reconcileExtractedLineItems(
+    items: [DecodedLineItem], summary: LineItemSummary?
 ) -> ReconcileResult {
     let excluded = reconcileLineItemsDetailed(
-        items: items.filter { !$0.isDiscount }.map(asDecoded), summary: summary
+        items: items.filter { !$0.isDiscount }, summary: summary
     )
     if excluded.status == "match" || summary == nil { return excluded }
     var discountIdx = items.indices.filter { items[$0].isDiscount }
@@ -358,7 +366,7 @@ func reconcileExtractedItems(
             let include = Set(combo)
             let priced = items.indices
                 .filter { !items[$0].isDiscount || include.contains($0) }
-                .map { asDecoded(items[$0]) }
+                .map { items[$0] }
             let candidate = reconcileLineItemsDetailed(
                 items: priced, summary: summary
             )
@@ -374,6 +382,13 @@ func reconcileExtractedItems(
         }
     }
     return best
+}
+
+/// `reconcileExtractedLineItems` over the decoder's own band objects.
+func reconcileExtractedItems(
+    _ items: [ParsedBand], summary: LineItemSummary?
+) -> ReconcileResult {
+    reconcileExtractedLineItems(items: items.map(asDecoded), summary: summary)
 }
 
 /// Port of `geometry._is_unnamed_priced_band`.
