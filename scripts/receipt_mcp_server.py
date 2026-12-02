@@ -5872,15 +5872,50 @@ def _evaluate_items_zone(words: list[dict], summary: dict, line_ids) -> dict:
     return evaluate_items_zone(words, summary, set(line_ids))
 
 
-def _reconcile_stored_items(items: list[dict], summary: Optional[dict]):
+OWNER_STATED_EXTRACTOR_VERSION = "owner-stated-v1"
+
+
+def _rows_are_owner_stated(line_items) -> bool:
+    """True when every stored row came from the owner's statement."""
+    versions = {getattr(li, "extractor_version", None) for li in line_items}
+    return versions == {OWNER_STATED_EXTRACTOR_VERSION}
+
+
+def _stored_items_sum(items: list[dict], owner_stated: bool) -> float:
+    """Sum used when reconciliation has no figure of its own."""
+    return round(
+        sum(
+            item["price"]
+            for item in items
+            if owner_stated or not item["is_discount"]
+        ),
+        2,
+    )
+
+
+def _reconcile_stored_items(
+    items: list[dict], summary: Optional[dict], owner_stated: bool = False
+):
     """Discount-aware sum for stored rows; same helper as ingest.
+
+    Owner-stated rows reconcile on their complete signed sum, as the
+    stream stage wrote them: the discount-subset search forgives a
+    decoder that may have double-counted a discount line, and applied
+    to a statement it would hide items that do not add up.
 
     Deferred import matches ``_evaluate_items_zone``: this module loads
     in tests with a stub ``mcp`` package before upload extras are
     guaranteed at import time.
     """
-    from receipt_upload.line_items.geometry import reconcile_extracted_items
+    from receipt_upload.line_items.geometry import (
+        reconcile_detailed,
+        reconcile_extracted_items,
+    )
 
+    if owner_stated:
+        return reconcile_detailed(
+            [{"price": item["price"]} for item in items], summary
+        )
     return reconcile_extracted_items(items, summary)
 
 
@@ -6195,13 +6230,11 @@ async def get_receipt_line_items_impl(
         if record is not None:
             figures, baseline = _summary_baseline(record)
             summary = {**figures, "merchant_name": record.merchant_name}
-        recon = _reconcile_stored_items(priced, figures)
+        rows_stated = _rows_are_owner_stated(line_items)
+        recon = _reconcile_stored_items(priced, figures, rows_stated)
         items_sum = recon.item_sum
         if items_sum is None:
-            items_sum = round(
-                sum(p["price"] for p in priced if not p["is_discount"]),
-                2,
-            )
+            items_sum = _stored_items_sum(priced, rows_stated)
         if recon.baseline is not None:
             baseline = recon.baseline
         delta = (
@@ -6894,9 +6927,11 @@ async def list_reconciliation_worklist_impl(
                         "items": 0,
                         "priced": [],
                         "statuses": set(),
+                        "rows": [],
                     },
                 )
                 bucket["items"] += 1
+                bucket["rows"].append(li)
                 bucket["priced"].append(
                     {
                         "price": float(li.price),
@@ -6931,6 +6966,7 @@ async def list_reconciliation_worklist_impl(
                     "items": 0,
                     "priced": [],
                     "statuses": set(),
+                    "rows": [],
                 },
             )
 
@@ -6972,6 +7008,7 @@ async def list_reconciliation_worklist_impl(
                 "merchant": bucket["merchant"],
                 "items": bucket["items"],
                 "priced": bucket["priced"],
+                "owner_stated": _rows_are_owner_stated(bucket["rows"]),
                 "reconciliation_status": receipt_status,
             }
             if is_flagged:
@@ -6996,10 +7033,8 @@ async def list_reconciliation_worklist_impl(
 
         for i, cand in enumerate(candidates):
             priced = cand.pop("priced")
-            excluded_sum = round(
-                sum(p["price"] for p in priced if not p["is_discount"]),
-                2,
-            )
+            rows_stated = cand["owner_stated"]
+            excluded_sum = _stored_items_sum(priced, rows_stated)
             figures = None
             baseline = None
             if i < max_summary_fetches:
@@ -7010,7 +7045,7 @@ async def list_reconciliation_worklist_impl(
                     figures, baseline = _summary_baseline(record)
                 except EntityNotFoundError:
                     figures, baseline = None, None
-            recon = _reconcile_stored_items(priced, figures)
+            recon = _reconcile_stored_items(priced, figures, rows_stated)
             items_sum = (
                 recon.item_sum if recon.item_sum is not None else excluded_sum
             )

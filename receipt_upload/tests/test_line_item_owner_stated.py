@@ -366,3 +366,36 @@ def test_a_statement_retracted_mid_write_returns_to_the_extractor(
     # No words or sections here, so the extractor clears the rows.
     assert result["reason"] == "no-items-zone"
     assert stored(client) == []
+
+
+def test_a_statement_made_during_an_extractor_pass_wins(client, monkeypatch):
+    """A pass that read no statement must not leave its extraction (or
+    its "no-items-zone" delete) over items stated while it ran."""
+    client.upsert_receipt_summary(summary())
+    real_delete = client.delete_receipt_line_items_for_receipt
+    raced = []
+
+    def state_then_delete(image_id, receipt_id):
+        if not raced:
+            # The owner states the items, and a second pass writes them,
+            # after this pass looked for a statement and found none.
+            raced.append(True)
+            state(client)
+            line_item_processor._write_owner_stated_line_items(
+                image_id, receipt_id
+            )
+        return real_delete(image_id, receipt_id)
+
+    monkeypatch.setattr(
+        client, "delete_receipt_line_items_for_receipt", state_then_delete
+    )
+
+    result = line_item_processor.update_receipt_line_items(
+        IMAGE_ID, RECEIPT_ID
+    )
+
+    assert result["reason"] == "owner-stated"
+    assert result["superseded_extraction"] is True
+    assert [row.name for row in stored(client)] == [
+        item["name"] for item in STATED
+    ]

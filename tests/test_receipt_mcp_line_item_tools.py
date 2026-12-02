@@ -984,3 +984,48 @@ def test_worklist_fetch_budget_reaches_flagged_receipts_first(label):
     assert first["queue_reason"] == "flagged"
     assert first["delta"] == -90.00
     assert result["summaries_truncated"] is True
+
+
+@pytest.mark.parametrize("label", sorted(SERVER_FILES))
+def test_readers_sum_owner_stated_rows_with_their_discounts(label):
+    """10.00 with a stated -0.88 coupon is 9.12 against a 10.00
+    subtotal: near and wide, not the zero delta a discount-subset search
+    would report."""
+    pytest.importorskip("receipt_dynamo")
+    module = _load_module(label, SERVER_FILES[label])
+
+    def stated(index, name, price, is_discount=False):
+        row = _line_item(
+            index,
+            name,
+            price,
+            is_discount=is_discount,
+            reconciliation_status="near",
+        )
+        row.extractor_version = "owner-stated-v1"
+        return row
+
+    rows = [
+        stated(0, "WIDGET", "10.00"),
+        stated(1, "COUPON", "-0.88", is_discount=True),
+    ]
+    client = _WorklistClient([rows], {(VALID_IMAGE_ID, 1): 10.00})
+
+    result = asyncio.run(
+        module.list_reconciliation_worklist_impl(client, status="mismatch")
+    )
+    (row,) = result["worklist"]
+    assert row["queue_reason"] == "near-wide"
+    assert row["items_sum"] == 9.12 and row["delta"] == -0.88
+
+    view_client = _StubDynamoClient(
+        sections=[_items_section(line_ids=(1, 2))],
+        summary_record=_summary_record(
+            subtotal=10.00, tax=0.0, grand_total=10.00
+        ),
+        line_items=rows,
+    )
+    view = asyncio.run(
+        module.get_receipt_line_items_impl(view_client, VALID_IMAGE_ID, 1)
+    )
+    assert view["items_sum"] == 9.12 and view["delta"] == -0.88

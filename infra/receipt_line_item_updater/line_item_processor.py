@@ -204,6 +204,15 @@ def update_receipt_line_items(
         result = _recompute_receipt_line_items(
             image_id, receipt_id, reocr_mechanism
         )
+        if result.get("reason") != "owner-stated":
+            # The pass above read no statement before it extracted. If
+            # the owner stated the items while it ran, its delete/write
+            # (or its "no-items-zone" delete) just replaced the stated
+            # rows another pass had written; put them back.
+            stated = _write_owner_stated_line_items(image_id, receipt_id)
+            if stated is not None:
+                stated["superseded_extraction"] = True
+                result = stated
         result["merchant_backfilled"] = backfilled
         item_count = result["items"]
         if not item_count:
