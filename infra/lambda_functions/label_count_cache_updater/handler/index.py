@@ -17,6 +17,8 @@ from receipt_dynamo.constants import CORE_LABELS, ValidationStatus
 from receipt_dynamo.data.shared_exceptions import EntityNotFoundError
 from receipt_dynamo.entities.label_count_cache import LabelCountCache
 
+CACHE_TTL_SECONDS = 2 * 60 * 60
+
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
@@ -89,8 +91,10 @@ def handler(event, context):  # pylint: disable=unused-argument
     """Lambda handler function."""
     logger.info("Starting label count cache update")
 
-    # Set TTL to 6 minutes from now (expires 1 minute after next scheduled run)
-    ttl = int(time.time()) + (6 * 60)  # 6 minutes from now
+    # The schedule is hourly. A two hour TTL keeps the cache readable
+    # through one missed run; rows that expire are deleted by DynamoDB and
+    # send the API back to counting live.
+    ttl = int(time.time()) + CACHE_TTL_SECONDS
     timestamp = datetime.now().isoformat()
 
     # Fetch counts for all core labels concurrently

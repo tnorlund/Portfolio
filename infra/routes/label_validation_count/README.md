@@ -16,8 +16,8 @@ The route returns validation counts (VALID, INVALID, PENDING, NEEDS_REVIEW, NONE
 
 ### Cache Population
 
-- A scheduled Lambda function (`label_count_cache_updater`) runs every 5 minutes
-- Updates all core label counts with a 6-minute TTL
+- A scheduled Lambda function (`label_count_cache_updater`) runs every hour
+- Updates all core label counts with a 2-hour TTL
 - Ensures cache is always fresh with automatic expiration
 
 ## API Endpoints

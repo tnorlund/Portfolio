@@ -1,6 +1,6 @@
 # Label Count Cache Updater
 
-This Lambda function runs on a schedule to update the `LabelCountCache` for all `CORE_LABELS` every 5 minutes.
+This Lambda function runs on a schedule to update the `LabelCountCache` for all `CORE_LABELS` every hour.
 
 ## Overview
 
@@ -8,15 +8,15 @@ The function serves as a background process that:
 
 1. **Fetches validation counts** for each core label by querying `ReceiptWordLabel` records
 2. **Stores results in cache** using the `LabelCountCache` entity
-3. **Sets TTL to 6 minutes** so cache automatically expires 1 minute after the next scheduled run
-4. **Runs every 5 minutes** via CloudWatch Events
+3. **Sets TTL to 2 hours** so the cache survives one missed run
+4. **Runs every hour** via CloudWatch Events
 
 ## Architecture
 
 - **Runtime**: Python 3.14
 - **Memory**: 2048 MB
 - **Timeout**: 5 minutes
-- **Trigger**: CloudWatch Events (rate: 5 minutes)
+- **Trigger**: CloudWatch Events (rate: 1 hour)
 - **Layers**: dynamo_layer (for receipt_dynamo package)
 
 ## Cache Strategy
@@ -24,7 +24,7 @@ The function serves as a background process that:
 The function implements a TTL-based cache strategy:
 
 - Cache entries are set with a 6-minute TTL
-- Function runs every 5 minutes
+- Function runs every hour
 - This ensures cache is always fresh with a 1-minute overlap for safety
 - DynamoDB automatically removes expired entries
 
@@ -65,7 +65,7 @@ The function requires the following DynamoDB permissions:
 
 This function works in conjunction with the `label_validation_count` API route:
 
-1. Cache updater populates the cache every 5 minutes
+1. Cache updater populates the cache every hour
 2. API route checks cache first before falling back to real-time queries
 3. This dramatically improves API response times for frequently accessed data
 
