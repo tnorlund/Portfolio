@@ -6379,8 +6379,20 @@ async def set_receipt_fact_impl(
                 revision=1,
                 **{field: value, f"{field}_reference": reference},
             )
-            dynamo_client.add_receipt_fact_override(override)
-            action = "created"
+            try:
+                dynamo_client.add_receipt_fact_override(override)
+                action = "created"
+            except EntityAlreadyExistsError:
+                replayed = (
+                    _replayed_line_items_statement(
+                        dynamo_client, image_id, receipt_id, 1, override
+                    )
+                    if field == "line_items"
+                    else None
+                )
+                if replayed is None:
+                    raise
+                override, action = replayed, "unchanged"
         else:
             existing = dynamo_client.get_receipt_fact_override(
                 image_id, receipt_id
@@ -6392,7 +6404,23 @@ async def set_receipt_fact_impl(
                         "expected_revision=null to create one"
                     )
                 }
-            if existing.revision != expected_revision:
+            replayed = (
+                _replayed_line_items_statement(
+                    dynamo_client,
+                    image_id,
+                    receipt_id,
+                    expected_revision + 1,
+                    existing.with_fact(
+                        field, value, reference, revision=existing.revision
+                    ),
+                )
+                if field == "line_items"
+                and existing.revision == expected_revision + 1
+                else None
+            )
+            if replayed is not None:
+                override, action = replayed, "unchanged"
+            elif existing.revision != expected_revision:
                 return {
                     "error": (
                         f"revision conflict: expected {expected_revision}, "
@@ -6402,15 +6430,17 @@ async def set_receipt_fact_impl(
                     "current_revision": existing.revision,
                     "override": _fact_override_payload(existing),
                 }
-            # Only the named fact (and its reference) changes; the row is
-            # kept even when no fact remains so the revision never resets.
-            override = existing.with_fact(
-                field, value, reference, revision=expected_revision + 1
-            )
-            dynamo_client.update_receipt_fact_override(
-                override, expected_revision=expected_revision
-            )
-            action = "retracted" if value is None else "updated"
+            else:
+                # Only the named fact (and its reference) changes; the
+                # row is kept even when no fact remains so the revision
+                # never resets.
+                override = existing.with_fact(
+                    field, value, reference, revision=expected_revision + 1
+                )
+                dynamo_client.update_receipt_fact_override(
+                    override, expected_revision=expected_revision
+                )
+                action = "retracted" if value is None else "updated"
     except EntityValidationError as exc:
         return {"error": f"invalid fact: {exc}"}
     except EntityAlreadyExistsError:
@@ -6430,14 +6460,59 @@ async def set_receipt_fact_impl(
         "next_step": _FACT_NEXT_STEP,
     }
     if field == "line_items":
-        result.update(
-            _refresh_summary_for_line_items(
-                dynamo_client, image_id, receipt_id
+        # The fact is stored; the rows follow once the summary timestamp
+        # moves. If that second write fails the statement must not be
+        # reported as a failure (it is saved) nor left without a way to
+        # finish: sending the same request again is recognised as a
+        # replay above and reaches this trigger again.
+        try:
+            result.update(
+                _refresh_summary_for_line_items(
+                    dynamo_client, image_id, receipt_id
+                )
             )
-        )
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logger.exception("line-item refresh trigger failed")
+            result.update(
+                {
+                    "summary_rewritten": False,
+                    "refresh_error": str(exc),
+                    "next_step": (
+                        "The fact is saved but the line-item rewrite was "
+                        "not triggered. Send this same request again "
+                        "(same expected_revision): it is recognised as a "
+                        "replay and only retries the trigger."
+                    ),
+                }
+            )
     elif field == "line_items_review":
         result["next_step"] = _LINE_ITEMS_REVIEW_NEXT_STEP
     return result
+
+
+def _replayed_line_items_statement(
+    dynamo_client, image_id: str, receipt_id: int, revision: int, wanted
+):
+    """The stored override, when it already IS the requested statement.
+
+    Stating line items is two writes: the override, then the summary
+    timestamp that makes the stream rewrite the rows. A caller whose
+    second write failed retries the same request, which would otherwise
+    stop at the revision guard with the trigger never sent. A stored
+    row at exactly the revision that request would have produced, whose
+    line_items fact and reference equal the requested ones, is that
+    request already applied: return it so the caller reaches the trigger
+    again. Anything else is a genuine conflict (None).
+    """
+    stored = dynamo_client.get_receipt_fact_override(image_id, receipt_id)
+    if (
+        stored is None
+        or stored.revision != revision
+        or stored.line_items != wanted.line_items
+        or stored.line_items_reference != wanted.line_items_reference
+    ):
+        return None
+    return stored
 
 
 _LINE_ITEMS_REVIEW_NEXT_STEP = (

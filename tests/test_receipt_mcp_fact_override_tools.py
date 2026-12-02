@@ -572,3 +572,93 @@ def test_a_statement_read_back_can_be_edited_and_resubmitted(server, client):
         ]
         == "BLOOM PEACH MANGO"
     )
+
+
+def test_a_failed_refresh_trigger_is_repaired_by_resending(
+    server, client, monkeypatch
+):
+    """Stating items is two writes. If the second (the summary timestamp
+    that makes the stream rewrite the rows) fails, the saved statement
+    must still be finishable by sending the same request again."""
+    client.upsert_receipt_summary(_summary_record())
+    real_touch = client.touch_receipt_summary_timestamp
+    calls = []
+
+    def flaky_touch(*args):
+        calls.append(args)
+        if len(calls) == 1:
+            raise RuntimeError("throughput exceeded")
+        return real_touch(*args)
+
+    monkeypatch.setattr(client, "touch_receipt_summary_timestamp", flaky_touch)
+    request = dict(
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+    )
+
+    first = set_fact(server, **request)
+    assert first["action"] == "created"
+    assert first["summary_rewritten"] is False
+    assert "throughput exceeded" in first["refresh_error"]
+    stamp = client.get_receipt_summary(IMAGE_ID, RECEIPT_ID)
+    assert stamp.timestamp_computed == "2026-01-01T00:00:00+00:00"
+
+    again = set_fact(server, **request)
+    assert again["action"] == "unchanged"
+    assert again["summary_rewritten"] is True
+    assert again["override"]["revision"] == 1
+    stamp = client.get_receipt_summary(IMAGE_ID, RECEIPT_ID)
+    assert stamp.timestamp_computed != "2026-01-01T00:00:00+00:00"
+
+
+def test_a_replayed_update_or_retraction_also_reaches_the_trigger(
+    server, client
+):
+    client.upsert_receipt_summary(_summary_record())
+    set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+    )
+    retract = dict(field="line_items", value=None, expected=1)
+
+    assert set_fact(server, **retract)["action"] == "retracted"
+    replay = set_fact(server, **retract)
+    assert replay["action"] == "unchanged"
+    assert replay["summary_rewritten"] is True
+    assert replay["override"]["revision"] == 2
+
+
+def test_a_different_statement_at_a_stale_revision_is_still_a_conflict(
+    server, client
+):
+    set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+    )
+    other = [{"name": "ONLY ITEM", "price": "3.38", "line_ids": [9]}]
+
+    created_again = set_fact(
+        server, field="line_items", value=other, reference="different"
+    )
+    assert "already exists" in created_again["error"]
+
+    set_fact(
+        server,
+        field="line_items",
+        value=other,
+        reference="corrected",
+        expected=1,
+    )
+    stale = set_fact(
+        server,
+        field="line_items",
+        value=STATED_ITEMS,
+        reference="read off the receipt photo",
+        expected=1,
+    )
+    assert "revision conflict" in stale["error"]
