@@ -15,6 +15,19 @@ The row is never deleted by the editing tools: retracting the last fact
 leaves a row with no facts so the revision keeps increasing and a stale
 ``expected_revision`` can never become valid again.
 
+The same row also carries the owner's word on the receipt's LINE ITEMS,
+which no summary recompute touches:
+
+* ``line_items_review`` flags the extracted line items as known bad
+  (``needs_review``), with the reason in its reference, so a review
+  queue can list the receipt for an agent or the owner to repair;
+* ``line_items`` states the correct items outright. Every writer that
+  regenerates RECEIPT_LINE_ITEM rows must write the stated items
+  (:func:`owner_stated_line_items`) instead of the extractor's.
+
+Both attributes are written only when stated, so rows that never state
+them stay byte-identical to the pre-line-item format.
+
 Primary key (mirrors the summary row's receipt partition):
     PK: IMAGE#{image_id}
     SK: RECEIPT#{receipt_id:05d}#FACT_OVERRIDE
@@ -23,6 +36,7 @@ Primary key (mirrors the summary row's receipt partition):
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, replace
 from datetime import date as _date
@@ -32,12 +46,25 @@ from typing import Any, ClassVar
 from receipt_dynamo.data.shared_exceptions import EntityValidationError
 from receipt_dynamo.entities.base import DynamoDBEntity
 from receipt_dynamo.entities.identifier_mixins import ReceiptIdentifierMixin
+from receipt_dynamo.entities.receipt_line_item import ReceiptLineItem
 from receipt_dynamo.entities.receipt_summary import ReceiptSummary
 from receipt_dynamo.entities.util import _repr_str, assert_valid_uuid
 
 # Summary fields an owner may state. Order is the deterministic order in
 # which recomputes apply (and record) them.
 OVERRIDABLE_FACT_FIELDS: tuple[str, ...] = ("date", "merchant_name")
+# Line-item facts live on the same row but are applied by the line-item
+# writers, never by apply_fact_override (they are not summary fields).
+LINE_ITEM_FACT_FIELDS: tuple[str, ...] = ("line_items", "line_items_review")
+ALL_FACT_FIELDS: tuple[str, ...] = (
+    OVERRIDABLE_FACT_FIELDS + LINE_ITEM_FACT_FIELDS
+)
+LINE_ITEMS_REVIEW_STATES = frozenset({"needs_review"})
+OWNER_STATED_EXTRACTOR_VERSION = "owner-stated-v1"
+MAX_STATED_LINE_ITEMS = 500
+_STATED_ITEM_KEYS = frozenset(
+    {"name", "price", "quantity", "unit_price", "is_discount", "line_ids"}
+)
 FACT_OVERRIDE_SOURCES = frozenset({"owner"})
 FACT_OVERRIDE_TYPE = "RECEIPT_FACT_OVERRIDE"
 FACT_OVERRIDE_SK_SUFFIX = "FACT_OVERRIDE"
@@ -48,9 +75,9 @@ _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 def fact_reference_field(name: str) -> str:
     """Name of the provenance field that accompanies fact ``name``."""
-    if name not in OVERRIDABLE_FACT_FIELDS:
+    if name not in ALL_FACT_FIELDS:
         raise EntityValidationError(
-            f"fact must be one of {list(OVERRIDABLE_FACT_FIELDS)}"
+            f"fact must be one of {list(ALL_FACT_FIELDS)}"
         )
     return f"{name}_reference"
 
@@ -120,6 +147,127 @@ def _clean_text(value: Any, field_name: str) -> str:
     return value.strip()
 
 
+def _optional_number(value: Any, field_name: str) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise EntityValidationError(f"{field_name} must be a number or None")
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        raise EntityValidationError(
+            f"{field_name} must be finite and non-negative"
+        )
+    return number
+
+
+def normalize_stated_line_items(value: Any) -> list[dict[str, Any]]:
+    """Validate owner-stated line items into their canonical form.
+
+    Each item is a mapping with ``name`` (non-empty) and ``price`` (a
+    decimal, negative for a discount) and optionally ``quantity``,
+    ``unit_price`` and ``is_discount``, plus ``line_ids`` (the OCR lines
+    the item is printed on; required, as on every line-item row). The
+    result holds every key, with ``price`` as a two-decimal string, so
+    equal statements compare (and serialise) equal.
+    """
+    if not isinstance(value, list) or not value:
+        raise EntityValidationError(
+            "line_items must be a non-empty list of items"
+        )
+    if len(value) > MAX_STATED_LINE_ITEMS:
+        raise EntityValidationError(
+            f"line_items holds at most {MAX_STATED_LINE_ITEMS} items"
+        )
+    items: list[dict[str, Any]] = []
+    for index, raw in enumerate(value):
+        where = f"line_items[{index}]"
+        if not isinstance(raw, dict):
+            raise EntityValidationError(f"{where} must be an object")
+        unknown = sorted(set(raw) - _STATED_ITEM_KEYS)
+        if unknown:
+            raise EntityValidationError(f"{where} has unknown keys {unknown}")
+        name = _clean_text(raw.get("name"), f"{where}.name")
+        price_raw = raw.get("price")
+        if isinstance(price_raw, bool) or not isinstance(
+            price_raw, (int, float, str)
+        ):
+            raise EntityValidationError(f"{where}.price must be a decimal")
+        try:
+            price = float(price_raw)
+        except ValueError as exc:
+            raise EntityValidationError(
+                f"{where}.price must be a decimal"
+            ) from exc
+        if not math.isfinite(price):
+            raise EntityValidationError(f"{where}.price must be finite")
+        is_discount = raw.get("is_discount", False)
+        if not isinstance(is_discount, bool):
+            raise EntityValidationError(
+                f"{where}.is_discount must be a boolean"
+            )
+        line_ids = raw.get("line_ids")
+        if (
+            not isinstance(line_ids, list)
+            or not line_ids
+            or any(
+                type(line_id) is not int or line_id < 0 for line_id in line_ids
+            )
+        ):
+            raise EntityValidationError(
+                f"{where}.line_ids must be a non-empty list of "
+                "non-negative integers (the OCR lines the item is on)"
+            )
+        items.append(
+            {
+                "name": name,
+                "price": f"{price:.2f}",
+                "quantity": _optional_number(
+                    raw.get("quantity"), f"{where}.quantity"
+                ),
+                "unit_price": _optional_number(
+                    raw.get("unit_price"), f"{where}.unit_price"
+                ),
+                "is_discount": is_discount,
+                "line_ids": list(line_ids),
+            }
+        )
+    return items
+
+
+def _stated_item_to_attr(item: dict[str, Any]) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "name": {"S": item["name"]},
+        "price": {"S": item["price"]},
+        "is_discount": {"BOOL": item["is_discount"]},
+        "line_ids": {"L": [{"N": str(x)} for x in item["line_ids"]]},
+    }
+    for key in ("quantity", "unit_price"):
+        if item[key] is not None:
+            entry[key] = {"N": repr(item[key])}
+    return {"M": entry}
+
+
+def _stated_item_from_attr(attr: Any) -> dict[str, Any]:
+    try:
+        entry = attr["M"]
+        raw: dict[str, Any] = {
+            "name": entry["name"]["S"],
+            "price": entry["price"]["S"],
+            "is_discount": bool(entry.get("is_discount", {}).get("BOOL")),
+            "line_ids": [
+                int(x["N"]) for x in entry.get("line_ids", {}).get("L", [])
+            ],
+        }
+        for key in ("quantity", "unit_price"):
+            if key in entry and "N" in entry[key]:
+                raw[key] = float(entry[key]["N"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise EntityValidationError(
+            "line_items must be a list of item maps"
+        ) from exc
+    return raw
+
+
 @dataclass(eq=True)
 class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
     """One owner-stated fact row per receipt.
@@ -136,6 +284,13 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
         merchant_name: Merchant name or None.
         merchant_name_reference: Why the owner knows ``merchant_name``;
             required exactly when ``merchant_name`` is stated.
+        line_items: Owner-stated line items (canonical dicts, see
+            :func:`normalize_stated_line_items`) or None. When stated
+            they replace the extractor's rows on every regeneration.
+        line_items_reference: Why the owner knows ``line_items``.
+        line_items_review: ``needs_review`` when the extracted line
+            items are known bad and wait for a repair pass, else None.
+        line_items_review_reference: What is wrong with them.
         source: Who stated the facts; only ``owner`` today.
         changed_at: Aware UTC ISO timestamp (``+00:00`` convention).
     """
@@ -158,6 +313,10 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
     merchant_name_reference: str | None = None
     source: str = "owner"
     changed_at: str | None = None
+    line_items: list[dict[str, Any]] | None = None
+    line_items_reference: str | None = None
+    line_items_review: str | None = None
+    line_items_review_reference: str | None = None
 
     def __post_init__(self) -> None:
         """Validate and normalise every field."""
@@ -173,7 +332,17 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
             self.merchant_name = _clean_text(
                 self.merchant_name, "merchant_name"
             )
-        for name in OVERRIDABLE_FACT_FIELDS:
+        if self.line_items is not None:
+            self.line_items = normalize_stated_line_items(self.line_items)
+        if (
+            self.line_items_review is not None
+            and self.line_items_review not in LINE_ITEMS_REVIEW_STATES
+        ):
+            raise EntityValidationError(
+                "line_items_review must be None or one of "
+                f"{sorted(LINE_ITEMS_REVIEW_STATES)}"
+            )
+        for name in ALL_FACT_FIELDS:
             reference_name = fact_reference_field(name)
             reference = getattr(self, reference_name)
             if getattr(self, name) is None:
@@ -207,10 +376,32 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
             for name in self.facts
         }
 
+    @property
+    def line_item_facts(self) -> dict[str, Any]:
+        """The stated line-item facts (never applied to the summary)."""
+        return {
+            name: value
+            for name in LINE_ITEM_FACT_FIELDS
+            if (value := getattr(self, name)) is not None
+        }
+
+    @property
+    def line_item_references(self) -> dict[str, str]:
+        """Provenance of each stated line-item fact."""
+        return {
+            name: getattr(self, fact_reference_field(name))
+            for name in self.line_item_facts
+        }
+
+    @property
+    def line_items_need_review(self) -> bool:
+        """True while the extracted line items are flagged known bad."""
+        return self.line_items_review == "needs_review"
+
     def with_fact(
         self,
         name: str,
-        value: str | None,
+        value: Any,
         reference: str | None,
         *,
         revision: int,
@@ -248,6 +439,17 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
                 item[attr] = (
                     {"S": value} if value is not None else {"NULL": True}
                 )
+        # Line-item facts are written only when stated (see module doc).
+        if self.line_items is not None:
+            item["line_items"] = {
+                "L": [_stated_item_to_attr(it) for it in self.line_items]
+            }
+            item["line_items_reference"] = {"S": self.line_items_reference}
+        if self.line_items_review is not None:
+            item["line_items_review"] = {"S": self.line_items_review}
+            item["line_items_review_reference"] = {
+                "S": self.line_items_review_reference
+            }
         return item
 
     @classmethod
@@ -286,6 +488,13 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
                 return str(attr["S"])
             return None
 
+        line_items = None
+        line_items_attr = item.get("line_items")
+        if isinstance(line_items_attr, dict) and "L" in line_items_attr:
+            line_items = [
+                _stated_item_from_attr(entry) for entry in line_items_attr["L"]
+            ]
+
         return cls(
             image_id=pk_parts[1],
             receipt_id=receipt_id,
@@ -296,6 +505,12 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
             merchant_name_reference=optional_string("merchant_name_reference"),
             source=item["source"].get("S", ""),
             changed_at=item["changed_at"].get("S"),
+            line_items=line_items,
+            line_items_reference=optional_string("line_items_reference"),
+            line_items_review=optional_string("line_items_review"),
+            line_items_review_reference=optional_string(
+                "line_items_review_reference"
+            ),
         )
 
     def __repr__(self) -> str:
@@ -344,3 +559,49 @@ def apply_fact_override(
     if not changes:
         return summary, []
     return replace(summary, **changes), list(changes)
+
+
+def owner_stated_line_items(
+    override: ReceiptFactOverride | None,
+    *,
+    merchant_name: str | None = None,
+    reconciliation_status: str | None = None,
+    baseline_figures_agreeing: int | None = None,
+    extracted_at: datetime | None = None,
+) -> list[ReceiptLineItem] | None:
+    """The RECEIPT_LINE_ITEM rows the owner stated, or None.
+
+    None means the owner stated no line items and the caller keeps its
+    extracted rows. Otherwise every writer that regenerates a receipt's
+    line items must write exactly these rows: they carry
+    ``extractor_version == OWNER_STATED_EXTRACTOR_VERSION`` so readers
+    can tell a stated row from an extracted one. The caller supplies the
+    context only it knows (merchant, reconciliation against the summary
+    it read).
+    """
+    if override is None or override.line_items is None:
+        return None
+    when = extracted_at or datetime.now(timezone.utc)
+    return [
+        ReceiptLineItem(
+            receipt_id=override.receipt_id,
+            image_id=override.image_id,
+            item_index=index,
+            name=stated["name"],
+            price=stated["price"],
+            line_ids=list(stated["line_ids"]),
+            extractor_version=OWNER_STATED_EXTRACTOR_VERSION,
+            extracted_at=when,
+            quantity=stated["quantity"],
+            unit_price=stated["unit_price"],
+            is_discount=stated["is_discount"],
+            raw_text="",
+            name_quality="ok",
+            merchant_name=merchant_name,
+            source_section_status=None,
+            source_model_source="owner",
+            reconciliation_status=reconciliation_status,
+            baseline_figures_agreeing=baseline_figures_agreeing,
+        )
+        for index, stated in enumerate(override.line_items)
+    ]

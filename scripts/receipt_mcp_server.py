@@ -24,6 +24,7 @@ Environment:
 
 import asyncio
 import base64
+import dataclasses
 import importlib
 import importlib.util
 import json
@@ -2272,11 +2273,27 @@ value=null retracts that fact; the row (and its revision) is kept even
 when no fact remains, so a stale revision never becomes valid again.
 Setting one fact leaves the other fact and its reference untouched.
 
+Two more fields speak for the receipt's LINE ITEMS instead of its
+summary:
+
+- field="line_items_review", value="needs_review": flag the extracted
+  line items as known bad. reference says what is wrong. Flagged
+  receipts lead list_reconciliation_worklist until the flag is
+  retracted (value=null), so an agent or the owner can repair them.
+- field="line_items", value=[{name, price, line_ids, quantity?,
+  unit_price?, is_discount?}, ...]: state the correct items outright.
+  They replace the extractor's rows now and on every later
+  regeneration (label edits, re-OCR, backfills), written with
+  extractor_version "owner-stated-v1". line_ids are the OCR lines the
+  item is printed on (from get_receipt). value=null hands the receipt
+  back to the extractor.
+
 Writes go to the server's configured table only; tables whose name
 marks them as protected are refused before any read or write. The
 summary is not recomputed by this call: call recompute_receipt_summary
-(or change any label on the receipt) to see the fact land on the
-summary.""",
+(or change any label on the receipt) to see a summary fact land.
+Stating or retracting line_items rewrites the summary's
+timestamp_computed so the stream stage rewrites the rows.""",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -2290,15 +2307,38 @@ summary.""",
                     },
                     "field": {
                         "type": "string",
-                        "enum": ["date", "merchant_name"],
-                        "description": "Which summary fact to state",
+                        "enum": [
+                            "date",
+                            "merchant_name",
+                            "line_items",
+                            "line_items_review",
+                        ],
+                        "description": "Which fact to state",
                     },
                     "value": {
-                        "type": ["string", "null"],
+                        "type": ["string", "array", "null"],
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "price": {"type": ["number", "string"]},
+                                "line_ids": {
+                                    "type": "array",
+                                    "items": {"type": "integer"},
+                                    "minItems": 1,
+                                },
+                                "quantity": {"type": "number"},
+                                "unit_price": {"type": "number"},
+                                "is_discount": {"type": "boolean"},
+                            },
+                            "required": ["name", "price", "line_ids"],
+                        },
                         "description": (
                             "The fact: an ISO date (YYYY-MM-DD) for "
-                            "field=date, or the merchant name. null "
-                            "retracts the fact."
+                            "field=date, the merchant name, "
+                            "'needs_review' for field=line_items_review, "
+                            "or the list of items for field=line_items. "
+                            "null retracts the fact."
                         ),
                     },
                     "reference": {
@@ -2332,7 +2372,8 @@ summary.""",
             description="""Read the owner-stated fact override for a receipt.
 
 Returns the RECEIPT_FACT_OVERRIDE row (date, date_reference,
-merchant_name, merchant_name_reference, source, changed_at, revision)
+merchant_name, merchant_name_reference, line_items,
+line_items_review and their references, source, changed_at, revision)
 or override=null when the owner has never stated a fact. A row whose
 facts are all null is a retracted override. Use the returned revision
 as expected_revision when calling set_receipt_fact.""",
@@ -2468,8 +2509,19 @@ subtotal (the reconcile baseline: printed subtotal, else
 grand_total - tax) and delta — sorted by |delta| descending, so the
 worst arithmetic failures come first.
 
+status="mismatch" (the default) is the repair queue, so it also lists,
+each with a queue_reason:
+- "flagged": receipts whose line items were flagged known bad with
+  set_receipt_fact(field="line_items_review"), whatever their
+  arithmetic, with the review_reason; these come first.
+- "near-wide": near receipts whose gap exceeds max($0.10, 5% of the
+  baseline) — a whole missing item on a small receipt still grades
+  "near".
+
 Use this to build a repair queue, then get_receipt_line_items on each
-receipt to diagnose, and extend_items_section to fix zone-gap cases.""",
+receipt to diagnose, extend_items_section to fix zone-gap cases, and
+set_receipt_fact(field="line_items") to state items the extractor
+cannot read. Retract the flag (value=null) once a receipt is fixed.""",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -5732,6 +5784,37 @@ async def delete_receipt_section_impl(
 # status (worst wins) in the worklist.
 _RECON_SEVERITY = {"match": 0, "near": 1, "no-baseline": 2, "mismatch": 3}
 
+# A "near" receipt is within max($1.00, 10%) of its baseline. On a small
+# receipt that tolerance hides a whole missing item (items 5.00 against
+# a 5.88 subtotal is "near"), so the mismatch queue also carries near
+# receipts whose gap exceeds this share of the baseline.
+NEAR_WIDE_FRACTION = 0.05
+NEAR_WIDE_MIN_DELTA = 0.10
+
+
+def _is_near_wide(delta: float | None, baseline: float | None) -> bool:
+    """True when a near receipt's gap is too wide to leave unreviewed."""
+    if delta is None or baseline is None:
+        return False
+    return abs(delta) > max(
+        NEAR_WIDE_MIN_DELTA, NEAR_WIDE_FRACTION * abs(baseline)
+    )
+
+
+def _line_item_review_flags(dynamo_client) -> dict[tuple, Any]:
+    """Receipts whose fact override flags the line items needs_review."""
+    flagged: dict[tuple, Any] = {}
+    last_key = None
+    while True:
+        overrides, last_key = dynamo_client.list_receipt_fact_overrides(
+            limit=1000, last_evaluated_key=last_key
+        )
+        for override in overrides:
+            if override.line_items_need_review:
+                flagged[(override.image_id, override.receipt_id)] = override
+        if last_key is None:
+            return flagged
+
 
 def _extraction_words(details) -> list[dict]:
     """ReceiptWord entities -> word dicts the geometric extractor eats.
@@ -6137,6 +6220,17 @@ async def get_receipt_line_items_impl(
             else None
         )
 
+        override = dynamo_client.get_receipt_fact_override(
+            image_id, receipt_id
+        )
+        review = None
+        if override is not None and override.line_items_need_review:
+            review = {
+                "state": override.line_items_review,
+                "reason": override.line_items_review_reference,
+                "changed_at": override.changed_at,
+            }
+
         return {
             "image_id": image_id,
             "receipt_id": receipt_id,
@@ -6148,6 +6242,12 @@ async def get_receipt_line_items_impl(
             "reconciliation_status": receipt_status,
             "items_section_line_ids": items_section_line_ids,
             "items_section_status": items_section_status,
+            # Owner's word on these rows (set_receipt_fact): stated
+            # items lock the rows; a review flag marks them known bad.
+            "owner_stated": bool(
+                override is not None and override.line_items is not None
+            ),
+            "line_items_review": review,
         }
 
     except Exception as e:
@@ -6186,6 +6286,8 @@ def _fact_override_payload(override) -> dict:
         **override.to_dict(),
         "facts": override.facts,
         "references": override.references,
+        "line_item_facts": override.line_item_facts,
+        "line_item_references": override.line_item_references,
     }
 
 
@@ -6195,7 +6297,7 @@ async def set_receipt_fact_impl(
     image_id: str,
     receipt_id: int,
     field: str,
-    value: str | None,
+    value: str | list | None,
     reference: str | None,
     expected_revision: int | None,
 ) -> dict:
@@ -6206,21 +6308,24 @@ async def set_receipt_fact_impl(
         FactOverrideConflictError,
     )
     from receipt_dynamo.entities.receipt_fact_override import (
-        OVERRIDABLE_FACT_FIELDS,
+        ALL_FACT_FIELDS,
         ReceiptFactOverride,
     )
 
     refusal = _refuse_protected_fact_table(dynamo_client)
     if refusal:
         return {"error": refusal}
-    if field not in OVERRIDABLE_FACT_FIELDS:
+    if field not in ALL_FACT_FIELDS:
         return {
             "error": (
-                f"field must be one of {list(OVERRIDABLE_FACT_FIELDS)}, "
+                f"field must be one of {list(ALL_FACT_FIELDS)}, "
                 f"got {field!r}"
             )
         }
-    if value is not None and not isinstance(value, str):
+    if field == "line_items":
+        if value is not None and not isinstance(value, list):
+            return {"error": "value must be a list of items or null"}
+    elif value is not None and not isinstance(value, str):
         return {"error": "value must be a string or null"}
     if expected_revision is not None and (
         type(expected_revision) is not int or expected_revision < 1
@@ -6287,10 +6392,69 @@ async def set_receipt_fact_impl(
     except FactOverrideConflictError as exc:
         return {"error": str(exc)}
 
-    return {
+    result = {
         "action": action,
         "override": _fact_override_payload(override),
         "next_step": _FACT_NEXT_STEP,
+    }
+    if field == "line_items":
+        result.update(
+            _refresh_summary_for_line_items(
+                dynamo_client, image_id, receipt_id
+            )
+        )
+    elif field == "line_items_review":
+        result["next_step"] = _LINE_ITEMS_REVIEW_NEXT_STEP
+    return result
+
+
+_LINE_ITEMS_REVIEW_NEXT_STEP = (
+    "The flag changes no rows. The receipt now leads "
+    "list_reconciliation_worklist (queue_reason 'flagged') until the "
+    "flag is retracted with value=null; repair it by fixing the labels "
+    "or section, or by stating the items with field='line_items'."
+)
+
+
+def _refresh_summary_for_line_items(
+    dynamo_client, image_id: str, receipt_id: int
+) -> dict:
+    """Rewrite the summary's timestamp so the stream rewrites the rows.
+
+    The line-item stage runs on a summary change and reads the fact
+    override first, so a fresh ``timestamp_computed`` is what makes a
+    newly stated (or retracted) ``line_items`` fact reach the
+    RECEIPT_LINE_ITEM rows.
+    """
+    from datetime import datetime, timezone
+
+    from receipt_dynamo.data.shared_exceptions import EntityNotFoundError
+
+    try:
+        record = dynamo_client.get_receipt_summary(image_id, receipt_id)
+    except EntityNotFoundError:
+        return {
+            "summary_rewritten": False,
+            "next_step": (
+                "The receipt has no summary yet, so nothing triggered "
+                "the line-item stage; it will read this fact when the "
+                "summary is first computed (recompute_receipt_summary)."
+            ),
+        }
+    # replace() keeps every stored field (overrides_applied included).
+    dynamo_client.update_receipt_summary(
+        dataclasses.replace(
+            record,
+            timestamp_computed=datetime.now(timezone.utc).isoformat(),
+        )
+    )
+    return {
+        "summary_rewritten": True,
+        "next_step": (
+            "The summary's timestamp_computed was rewritten; the stream "
+            "stage rewrites the receipt's line items within a minute. "
+            "Check with get_receipt_line_items."
+        ),
     }
 
 
@@ -6757,8 +6921,30 @@ async def list_reconciliation_worklist_impl(
                 scan_truncated = True
                 break
 
+        # The mismatch queue is the repair queue, so it also carries
+        # receipts flagged needs_review (whatever their arithmetic) and
+        # near receipts whose gap is too wide (decided below, once the
+        # delta is known). Mismatches are appended first so the summary
+        # fetch cap never starves them.
+        review_queue = normalized_status == "mismatch"
+        flagged = (
+            _line_item_review_flags(dynamo_client) if review_queue else {}
+        )
+        for key in flagged:
+            # A flagged receipt with no stored rows still needs repair.
+            receipts.setdefault(
+                key,
+                {
+                    "merchant": None,
+                    "items": 0,
+                    "priced": [],
+                    "statuses": set(),
+                },
+            )
+
         needle = (merchant_name or "").strip().lower()
         candidates = []
+        near_candidates = []
         for (img, rid), bucket in receipts.items():
             statuses = bucket["statuses"]
             receipt_status = (
@@ -6766,19 +6952,39 @@ async def list_reconciliation_worklist_impl(
                 if statuses
                 else "no-baseline"
             )
-            if receipt_status != normalized_status:
+            is_flagged = (img, rid) in flagged
+            maybe_wide = review_queue and receipt_status == "near"
+            if (
+                receipt_status != normalized_status
+                and not is_flagged
+                and not maybe_wide
+            ):
                 continue
             if needle and needle not in (bucket["merchant"] or "").lower():
                 continue
-            candidates.append(
-                {
-                    "image_id": img,
-                    "receipt_id": rid,
-                    "merchant": bucket["merchant"],
-                    "items": bucket["items"],
-                    "priced": bucket["priced"],
-                }
-            )
+            cand = {
+                "image_id": img,
+                "receipt_id": rid,
+                "merchant": bucket["merchant"],
+                "items": bucket["items"],
+                "priced": bucket["priced"],
+                "reconciliation_status": receipt_status,
+            }
+            if is_flagged:
+                cand["queue_reason"] = "flagged"
+                cand["review_reason"] = flagged[
+                    (img, rid)
+                ].line_items_review_reference
+            elif receipt_status == normalized_status:
+                cand["queue_reason"] = receipt_status
+            else:
+                cand["queue_reason"] = "near-wide"
+            (
+                near_candidates
+                if cand["queue_reason"] == "near-wide"
+                else candidates
+            ).append(cand)
+        candidates.extend(near_candidates)
 
         for i, cand in enumerate(candidates):
             priced = cand.pop("priced")
@@ -6810,8 +7016,20 @@ async def list_reconciliation_worklist_impl(
                 else None
             )
 
+        # A near receipt belongs in the repair queue only when its gap
+        # is wide; one whose summary was not fetched cannot be judged.
+        candidates = [
+            cand
+            for cand in candidates
+            if cand["queue_reason"] != "near-wide"
+            or _is_near_wide(cand["delta"], cand["subtotal"])
+        ]
+
+        # Flagged receipts first (someone said they are wrong), then
+        # the worst arithmetic.
         candidates.sort(
             key=lambda c: (
+                c["queue_reason"] != "flagged",
                 c["delta"] is None,
                 -abs(c["delta"]) if c["delta"] is not None else 0.0,
             )

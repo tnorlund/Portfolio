@@ -259,6 +259,11 @@ class _StubDynamoClient:
             words=_receipt_words(),
         )
 
+    fact_override = None
+
+    def get_receipt_fact_override(self, image_id, receipt_id):
+        return self.fact_override
+
     def get_receipt_sections_from_receipt(self, image_id, receipt_id):
         return self.sections
 
@@ -575,6 +580,11 @@ class _WorklistClient:
         next_key = {"page": idx + 1} if idx + 1 < len(self._pages) else None
         return items, next_key
 
+    overrides = ()
+
+    def list_receipt_fact_overrides(self, limit=None, last_evaluated_key=None):
+        return list(self.overrides), None
+
     def get_receipt_summary(self, image_id, receipt_id):
         self.summary_calls += 1
         key = (image_id, receipt_id)
@@ -724,3 +734,168 @@ def test_worklist_missing_summary_sorts_last(label):
     assert worklist[0]["image_id"] == VALID_IMAGE_ID
     assert worklist[1]["subtotal"] is None
     assert worklist[1]["delta"] is None
+
+
+# ---------------------------------------------------------------------------
+# The repair queue: flagged and wide-near receipts; the owner's word on
+# a receipt's rows in the diagnostic view
+# ---------------------------------------------------------------------------
+
+
+def _flag(image_id, receipt_id=1, reason="promo lines read as products"):
+    from receipt_dynamo.entities.receipt_fact_override import (
+        ReceiptFactOverride,
+    )
+
+    return ReceiptFactOverride(
+        image_id=image_id,
+        receipt_id=receipt_id,
+        line_items_review="needs_review",
+        line_items_review_reference=reason,
+    )
+
+
+@pytest.mark.parametrize("label", sorted(SERVER_FILES))
+def test_worklist_carries_near_receipts_with_a_wide_gap(label):
+    """Items 5.00 against a 5.88 subtotal grade "near" yet miss an item."""
+    pytest.importorskip("receipt_dynamo")
+    module = _load_module(label, SERVER_FILES[label])
+    pages = [
+        [
+            # CVS: near, 0.88 short of 5.88 (15% of the baseline).
+            _line_item(
+                0,
+                "PROMO",
+                "2.50",
+                reconciliation_status="near",
+                image_id=VALID_IMAGE_ID,
+            ),
+            _line_item(
+                1,
+                "PROMO",
+                "2.50",
+                reconciliation_status="near",
+                image_id=VALID_IMAGE_ID,
+            ),
+            # Big receipt: near, 0.50 short of 100.00 (0.5%) -- rounding.
+            _line_item(
+                0,
+                "CART",
+                "99.50",
+                reconciliation_status="near",
+                image_id=OTHER_IMAGE_ID,
+            ),
+        ]
+    ]
+    client = _WorklistClient(
+        pages, {(VALID_IMAGE_ID, 1): 5.88, (OTHER_IMAGE_ID, 1): 100.00}
+    )
+
+    result = asyncio.run(
+        module.list_reconciliation_worklist_impl(client, status="mismatch")
+    )
+
+    assert result["matching"] == 1
+    (row,) = result["worklist"]
+    assert row["image_id"] == VALID_IMAGE_ID
+    assert row["queue_reason"] == "near-wide"
+    assert row["reconciliation_status"] == "near"
+    assert row["delta"] == -0.88
+
+    near = asyncio.run(
+        module.list_reconciliation_worklist_impl(client, status="near")
+    )
+    # The plain "near" listing is unchanged: both receipts, no filter.
+    assert near["matching"] == 2
+    assert {w["queue_reason"] for w in near["worklist"]} == {"near"}
+
+
+@pytest.mark.parametrize("label", sorted(SERVER_FILES))
+def test_worklist_puts_flagged_receipts_first_whatever_their_status(label):
+    pytest.importorskip("receipt_dynamo")
+    module = _load_module(label, SERVER_FILES[label])
+    pages = [
+        [
+            # Arithmetic matches, but someone said the rows are wrong.
+            _line_item(
+                0,
+                "WRONG NAME",
+                "7.00",
+                reconciliation_status="match",
+                image_id=VALID_IMAGE_ID,
+            ),
+            _line_item(0, "WIDGET", "10.00", image_id=OTHER_IMAGE_ID),
+        ]
+    ]
+    client = _WorklistClient(
+        pages, {(VALID_IMAGE_ID, 1): 7.00, (OTHER_IMAGE_ID, 1): 100.00}
+    )
+    client.overrides = [_flag(VALID_IMAGE_ID)]
+
+    result = asyncio.run(
+        module.list_reconciliation_worklist_impl(client, status="mismatch")
+    )
+
+    assert [w["queue_reason"] for w in result["worklist"]] == [
+        "flagged",
+        "mismatch",
+    ]
+    flagged = result["worklist"][0]
+    assert flagged["image_id"] == VALID_IMAGE_ID
+    assert flagged["review_reason"] == "promo lines read as products"
+    assert flagged["reconciliation_status"] == "match"
+    assert flagged["delta"] == 0.0
+
+
+@pytest.mark.parametrize("label", sorted(SERVER_FILES))
+def test_worklist_lists_a_flagged_receipt_that_has_no_rows(label):
+    pytest.importorskip("receipt_dynamo")
+    module = _load_module(label, SERVER_FILES[label])
+    client = _WorklistClient([[]], {})
+    client.overrides = [
+        _flag(VALID_IMAGE_ID, reason="extractor found nothing")
+    ]
+
+    result = asyncio.run(
+        module.list_reconciliation_worklist_impl(client, status="mismatch")
+    )
+
+    (row,) = result["worklist"]
+    assert row["queue_reason"] == "flagged"
+    assert row["items"] == 0 and row["delta"] is None
+    assert row["review_reason"] == "extractor found nothing"
+
+
+@pytest.mark.parametrize("label", sorted(SERVER_FILES))
+def test_line_item_view_reports_the_owners_word(label):
+    pytest.importorskip("receipt_dynamo")
+    from receipt_dynamo.entities.receipt_fact_override import (
+        ReceiptFactOverride,
+    )
+
+    module = _load_module(label, SERVER_FILES[label])
+    client = _StubDynamoClient(
+        sections=[_items_section(line_ids=(1, 2))],
+        line_items=[_line_item(0, "APPLES", "3.00")],
+    )
+
+    plain = asyncio.run(
+        module.get_receipt_line_items_impl(client, VALID_IMAGE_ID, 1)
+    )
+    assert plain["owner_stated"] is False
+    assert plain["line_items_review"] is None
+
+    client.fact_override = ReceiptFactOverride(
+        image_id=VALID_IMAGE_ID,
+        receipt_id=1,
+        line_items=[{"name": "APPLES", "price": 3, "line_ids": [1]}],
+        line_items_reference="read off the photo",
+        line_items_review="needs_review",
+        line_items_review_reference="price column misread",
+    )
+    stated = asyncio.run(
+        module.get_receipt_line_items_impl(client, VALID_IMAGE_ID, 1)
+    )
+    assert stated["owner_stated"] is True
+    assert stated["line_items_review"]["state"] == "needs_review"
+    assert stated["line_items_review"]["reason"] == "price column misread"

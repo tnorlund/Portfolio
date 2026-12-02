@@ -2548,6 +2548,11 @@ class OCRProcessor:
             "swift_single_pass": True,  # Flag for handler to enable embeddings
         }
 
+    def _owner_stated_line_items(self, image_id: str, receipt_id: int) -> bool:
+        """True when the owner's fact override states this receipt's items."""
+        override = self.dynamo.get_receipt_fact_override(image_id, receipt_id)
+        return override is not None and override.line_items is not None
+
     def _persist_worker_structure(
         self,
         image_id: str,
@@ -2697,6 +2702,17 @@ class OCRProcessor:
             # Batch put (not add_receipt_section) so an SQS redelivery
             # rewrites rather than raising EntityAlreadyExistsError.
             self.dynamo.add_receipt_sections(sections)
+        if line_items and self._owner_stated_line_items(image_id, receipt_id):
+            # The owner stated this receipt's items (ReceiptFactOverride
+            # .line_items); the worker's decode must not replace them.
+            logger.info(
+                "Keeping owner-stated line items for %s:%s; dropping %d "
+                "worker rows",
+                image_id,
+                receipt_id,
+                len(line_items),
+            )
+            line_items = []
         if line_items:
             self.dynamo.delete_receipt_line_items_for_receipt(
                 image_id, receipt_id

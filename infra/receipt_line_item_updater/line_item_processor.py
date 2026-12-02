@@ -17,6 +17,15 @@ stage extracts on PENDING sections too and records
 precision; gating production on VALID is what once limited coverage to
 hand-repaired receipts.
 
+OWNER-STATED ITEMS
+------------------
+A receipt whose ReceiptFactOverride states ``line_items`` is locked: this
+stage writes exactly the stated rows (``extractor_version ==
+"owner-stated-v1"``) and skips extraction, the worker comparison, re-OCR
+and refine. Every later trigger rewrites the same rows, so an unrelated
+label edit can no longer replace a hand-corrected receipt with the
+extractor's reading. See ``_write_owner_stated_line_items``.
+
 CONSISTENCY CHECKER
 -------------------
 The Mac worker now runs the same decoder on device and ships its rows with
@@ -147,6 +156,9 @@ from receipt_dynamo.data.dynamo_client import DynamoClient
 from receipt_dynamo.data.shared_exceptions import (
     EntityAlreadyExistsError,
     EntityNotFoundError,
+)
+from receipt_dynamo.entities.receipt_fact_override import (
+    owner_stated_line_items,
 )
 from receipt_dynamo.entities.receipt_line_item import ReceiptLineItem
 from receipt_upload.line_items.geometry import (
@@ -287,6 +299,83 @@ def backfill_line_item_merchants(image_id: str, receipt_id: int) -> int:
     return stamped
 
 
+def _write_owner_stated_line_items(
+    image_id: str, receipt_id: int
+) -> dict[str, Any] | None:
+    """Write the owner's stated line items, if any; None when none.
+
+    A ReceiptFactOverride that states ``line_items`` locks the receipt's
+    rows: this replaces whatever is stored (extractor rows, worker rows,
+    an earlier statement) with exactly the stated items, reconciled
+    against the current summary so ``reconciliation_status`` stays
+    honest -- a stated set that does not add up to the printed subtotal
+    is still written, and still shows as near/mismatch on the worklist.
+    No re-OCR or refine job is triggered: the owner already said what
+    the items are, so there is nothing for a better read to improve.
+    """
+    if dynamo_client is None:
+        raise ValueError("DYNAMODB_TABLE_NAME environment variable not set")
+    override = dynamo_client.get_receipt_fact_override(image_id, receipt_id)
+    if override is None or override.line_items is None:
+        return None
+
+    summary_dict = None
+    merchant = None
+    try:
+        record = dynamo_client.get_receipt_summary(image_id, receipt_id)
+        inner = getattr(record, "summary", None)
+        if inner is not None:
+            summary_dict = {
+                "subtotal": getattr(inner, "subtotal", None),
+                "grand_total": getattr(inner, "grand_total", None),
+                "tax": getattr(inner, "tax", None),
+            }
+            merchant = getattr(inner, "merchant_name", None)
+    except EntityNotFoundError:
+        logger.info(
+            "no summary for %s:%d; owner-stated items are no-baseline",
+            image_id[:8],
+            receipt_id,
+        )
+
+    recon = reconcile_extracted_items(
+        [
+            {"price": float(it["price"]), "is_discount": it["is_discount"]}
+            for it in override.line_items
+        ],
+        summary_dict,
+    )
+    entities = owner_stated_line_items(
+        override,
+        merchant_name=merchant,
+        reconciliation_status=recon.status,
+        baseline_figures_agreeing=recon.baseline_figures_agreeing,
+    )
+    deleted = dynamo_client.delete_receipt_line_items_for_receipt(
+        image_id, receipt_id
+    )
+    if entities:
+        dynamo_client.add_receipt_line_items(entities)
+    logger.info(
+        "LINE_ITEM_OWNER_STATED %s:%d wrote %d stated items "
+        "(override revision %d, reconciliation %s)",
+        image_id[:8],
+        receipt_id,
+        len(entities or []),
+        override.revision,
+        recon.status,
+    )
+    return {
+        "items": len(entities or []),
+        "deleted": deleted,
+        "reason": "owner-stated",
+        "override_revision": override.revision,
+        "reconciliation": recon.status,
+        "baseline_source": recon.baseline_source,
+        "baseline_figures_agreeing": recon.baseline_figures_agreeing,
+    }
+
+
 def _recompute_receipt_line_items(
     image_id: str,
     receipt_id: int,
@@ -302,6 +391,13 @@ def _recompute_receipt_line_items(
     """
     if dynamo_client is None:
         raise ValueError("DYNAMODB_TABLE_NAME environment variable not set")
+
+    # The owner's stated line items outrank every extraction: when the
+    # receipt's fact override states them, they ARE the rows, on every
+    # regeneration, whatever the words or sections say.
+    stated = _write_owner_stated_line_items(image_id, receipt_id)
+    if stated is not None:
+        return stated
 
     words = dynamo_client.list_receipt_words_from_receipt(image_id, receipt_id)
     sections = dynamo_client.get_receipt_sections_from_receipt(

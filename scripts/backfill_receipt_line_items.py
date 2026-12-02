@@ -308,7 +308,13 @@ def main() -> None:
                         f"worker_decoded={int(worker_decoded)}"
                     )
         if args.apply and dynamo is not None:
-            if worker_decoded and not args.replace_worker_rows:
+            override = dynamo.get_receipt_fact_override(img, rid)
+            if override is not None and override.line_items is not None:
+                # The owner stated this receipt's items; the stream
+                # stage writes those rows and an extractor rewrite here
+                # would discard them.
+                stats["skipped-owner-stated"] += 1
+            elif worker_decoded and not args.replace_worker_rows:
                 stats["skipped-worker-decoded"] += 1
             else:
                 deleted = dynamo.delete_receipt_line_items_for_receipt(
