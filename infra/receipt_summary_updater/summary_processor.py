@@ -182,8 +182,10 @@ def compute_receipt_summary(
         getattr(existing, "overrides_applied", None) if existing else None
     )
     stored_summary = getattr(existing, "summary", existing)
-    # Only on a protected table (prod), where an override row can never
-    # exist, does its absence mean "carry the stored values forward". On
+    # Only on a protected table (prod), where an override row exists only
+    # if the mirror copied it (rows stated before the mirror carried
+    # overrides have none), does its absence mean "carry the stored
+    # values forward". On
     # dev, absence can mean the maintenance API deleted the row on purpose
     # -- carrying forward there would resurrect a retracted fact.
     table_name = str(getattr(dynamo, "table_name", "") or "")
@@ -191,10 +193,10 @@ def compute_receipt_summary(
         marker in table_name for marker in PROTECTED_FACT_TABLE_MARKERS
     )
     if override is None and facts_are_readonly_here and stored_overrides:
-        # Owner facts are stated on the dev table only, so on prod there is
-        # never an override row -- but the stored record, copied from dev by
-        # the promotion, says which fields the owner stated and carries
-        # their values. Carry those forward, the same way the bank fields
+        # Owner facts are stated on the dev table only. A receipt promoted
+        # before the mirror carried override rows has none on prod -- but
+        # the stored record, copied from dev by the promotion, says which
+        # fields the owner stated and carries their values. Carry those forward, the same way the bank fields
         # are, so the stream-triggered recompute that follows a promotion
         # does not overwrite the copied record with extracted values and an
         # empty overrides_applied. If the owner retracts the override on

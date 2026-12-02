@@ -58,6 +58,7 @@ from receipt_dynamo.entities.receipt_embedding import (
     ReceiptLineEmbedding,
     ReceiptWordEmbedding,
 )
+from receipt_dynamo.entities.receipt_fact_override import ReceiptFactOverride
 from receipt_dynamo.entities.receipt_letter import ReceiptLetter
 from receipt_dynamo.entities.receipt_line import ReceiptLine
 from receipt_dynamo.entities.receipt_line_item import ReceiptLineItem
@@ -261,6 +262,24 @@ def copy_image_entities(
                 prod_client.add_ocr_jobs(ocr_jobs)
             stats["ocr_jobs"] = len(ocr_jobs)
 
+        # Fact overrides next, and likewise BEFORE any row that can wake
+        # prod's updaters. The override row is the only record that the
+        # owner stated a receipt's line items (or its date / merchant);
+        # prod's line-item and summary stages read it on every pass. If
+        # it landed after the sections or summaries that fire those
+        # stages, a pass could run in the gap, find no statement and
+        # replace the copied rows with its own extraction. Written with
+        # the mirror-only accessor: every other override write is refused
+        # on a protected table, because facts are stated on dev alone.
+        overrides = [
+            ReceiptFactOverride(**raw)
+            for raw in export_data.get("receipt_fact_overrides") or []
+        ]
+        if overrides and not dry_run:
+            for override in overrides:
+                prod_client.mirror_receipt_fact_override(override)
+        stats["receipt_fact_overrides"] = len(overrides)
+
         # Process Receipts (update bucket names)
         if export_data.get("receipts"):
             receipts = [
@@ -445,19 +464,6 @@ def copy_image_entities(
             if not dry_run:
                 prod_client.add_receipt_summaries(receipt_summaries)
             stats["receipt_summaries"] = len(receipt_summaries)
-
-        # ReceiptFactOverride rows are deliberately NOT written. Owner facts
-        # are stated on the dev table only: the DAL refuses the write on any
-        # protected table (_assert_fact_override_writable), and the refusal
-        # raises out of this function, aborting every entity queued after it
-        # (embeddings, routing decisions). Their EFFECT still reaches prod --
-        # the summary updater applies the override on dev and bakes the
-        # result into the ReceiptSummaryRecord (see overrides_applied),
-        # which is copied above. Counted so the operator can see they were
-        # present and intentionally left behind.
-        stats["receipt_fact_overrides"] = len(
-            export_data.get("receipt_fact_overrides") or []
-        )
 
         # Vectors are copied, not regenerated: OpenAI embeddings are not
         # bit-stable across calls or model revisions, so copying is the only

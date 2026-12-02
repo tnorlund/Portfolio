@@ -118,6 +118,27 @@ def _enqueue_recompute(image_id: str, receipt_id: int) -> None:
         )
 
 
+def _owner_stated_facts(
+    client: receipt_dynamo.DynamoClient, image_id: str, receipt_ids: list[int]
+) -> dict[str, list[str]]:
+    """Facts an owner stated on the source receipts, by receipt id.
+
+    Empty when a merge would discard nothing an owner said. A merge that
+    already reached its cleanup phase has deleted its sources' override
+    rows along with the sources, so a resumed operation is never refused
+    here.
+    """
+    stated: dict[str, list[str]] = {}
+    for receipt_id in receipt_ids:
+        override = client.get_receipt_fact_override(image_id, receipt_id)
+        if override is None:
+            continue
+        names = [*override.facts, *override.line_item_facts]
+        if names:
+            stated[str(receipt_id)] = names
+    return stated
+
+
 def _finish_merge(
     client: receipt_dynamo.DynamoClient,
     s3_client: Any,
@@ -246,6 +267,31 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
 
         client = receipt_dynamo.DynamoClient(table_name=table_name)
         s3_client = boto3.client("s3")
+        # Only a merge that has not started is refused: one already
+        # recorded has (or will have) deleted its sources' overrides, and
+        # must be allowed to finish its cleanup.
+        stated = (
+            {}
+            if client.get_receipt_merge(image_id, receipt_ids)
+            else _owner_stated_facts(client, image_id, receipt_ids)
+        )
+        if stated:
+            # A merge deletes its source receipts and everything under
+            # them, fact overrides included, and the merged receipt is a
+            # new receipt with new line ids, so nothing stated about a
+            # source can be carried across faithfully. Refuse rather than
+            # silently discard what an owner or agent stated; whoever
+            # merges retracts the facts first and states them again on
+            # the merged receipt.
+            return {
+                "status": "error",
+                "error": (
+                    "refusing to merge: owner-stated facts would be "
+                    "lost. Retract them with set_receipt_fact, merge, "
+                    "then state them on the merged receipt."
+                ),
+                "owner_stated_facts": stated,
+            }
         if not dry_run:
             operation = client.claim_receipt_merge(
                 image_id, receipt_ids, str(uuid4())

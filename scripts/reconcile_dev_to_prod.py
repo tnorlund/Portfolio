@@ -65,9 +65,6 @@ from copy_dynamodb_dev_to_prod import (
 from receipt_dynamo import DynamoClient
 from receipt_dynamo.data._pulumi import load_env
 from receipt_dynamo.data.export_image import export_image
-from receipt_dynamo.entities.receipt_fact_override import (
-    OWNER_STATED_EXTRACTOR_VERSION,
-)
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -164,7 +161,7 @@ def _fingerprint_env(client: DynamoClient) -> dict:
     )  # image_id -> [(receipt, ledger, bank_amount, bank_date, overrides)]
     stated_items = defaultdict(
         list
-    )  # image_id -> [(receipt, index, name, price, qty, unit, discount)]
+    )  # image_id -> [(receipt, stated line items, review flag, reason)]
     images = set()  # image_ids with an Image row (may be childless)
 
     def _scan(list_fn, sink):
@@ -321,12 +318,10 @@ def _fingerprint_env(client: DynamoClient) -> dict:
             for s in b
         ],
     )
-    # NOTE: ReceiptFactOverride is deliberately NOT fingerprinted and NOT
-    # copied. Owner facts are stated on the dev table only -- the DAL refuses
-    # the write on prod -- so dev always has the row and prod never does;
-    # hashing it would REPLACE that image on every run forever. The
-    # override's effect still mirrors: the summary updater bakes it into the
-    # ReceiptSummaryRecord, whose overrides_applied is hashed above.
+    # NOTE: ReceiptFactOverride is copied (see copy_image_entities). Its
+    # date / merchant facts reach the fingerprint through the summary's
+    # overrides_applied above; its line-item facts are hashed directly
+    # below.
     #
     # NOTE: embedding items are copied but deliberately NOT fingerprinted.
     # They are derived from words, which are fingerprinted above, so a text
@@ -338,31 +333,27 @@ def _fingerprint_env(client: DynamoClient) -> dict:
     # so its rows are stale/orphaned and would cause perpetual spurious REPLACEs.
     # Merchant/place state is mirrored via ReceiptPlace (fingerprinted above).
 
-    # Owner-stated line items (extractor_version "owner-stated-v1") are the
-    # exception to the note above: prod does NOT re-derive them. Its
-    # line-item updater keeps a copied owner-stated set when the receipt
-    # has no fact override row (which is always, in prod), so they are
-    # stable across a copy and are exactly what is lost if a correction
-    # confined to them never reaches prod. Extractor rows stay unhashed.
+    # The owner's word on a receipt's LINE ITEMS (ReceiptFactOverride
+    # line_items / line_items_review). The mirror copies the override row,
+    # so these are stable across a copy, and they are the only thing that
+    # changes when a correction is confined to stated items or a flag.
+    # The override's date / merchant facts are NOT hashed here: their
+    # effect is already hashed through the summary's overrides_applied,
+    # and dev rows stated before the mirror copied overrides have no prod
+    # counterpart yet -- hashing them would REPLACE every such image.
     _scan(
-        client.list_receipt_line_items,
+        client.list_receipt_fact_overrides,
         lambda b: [
-            stated_items[li.image_id].append(
+            stated_items[o.image_id].append(
                 (
-                    li.receipt_id,
-                    li.item_index,
-                    li.name,
-                    str(li.price),
-                    _opt(li.quantity),
-                    _opt(li.unit_price),
-                    bool(li.is_discount),
-                    # Which OCR lines the owner tied the item to: a
-                    # provenance-only restatement must move prod too.
-                    tuple(li.line_ids or ()),
+                    o.receipt_id,
+                    json.dumps(o.line_items, sort_keys=True),
+                    _opt(o.line_items_review),
+                    _opt(o.line_items_review_reference),
                 )
             )
-            for li in b
-            if li.extractor_version == OWNER_STATED_EXTRACTOR_VERSION
+            for o in b
+            if o.line_item_facts
         ],
     )
 

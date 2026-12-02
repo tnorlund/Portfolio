@@ -22,7 +22,8 @@ OWNER-STATED ITEMS
 A receipt whose ReceiptFactOverride states ``line_items`` is locked: this
 stage writes exactly the stated rows (``extractor_version ==
 "owner-stated-v1"``) and skips extraction, the worker comparison, re-OCR
-and refine. Every later trigger rewrites the same rows, so an unrelated
+and refine. The override row is the only record of that ownership; the
+dev-to-prod mirror copies it, so this holds on every table. Every later trigger rewrites the same rows, so an unrelated
 label edit can no longer replace a hand-corrected receipt with the
 extractor's reading. See ``_write_owner_stated_line_items``.
 
@@ -158,7 +159,6 @@ from receipt_dynamo.data.shared_exceptions import (
     EntityNotFoundError,
 )
 from receipt_dynamo.entities.receipt_fact_override import (
-    OWNER_STATED_EXTRACTOR_VERSION,
     owner_stated_line_items,
 )
 from receipt_dynamo.entities.receipt_line_item import ReceiptLineItem
@@ -326,75 +326,9 @@ OWNER_STATED = "owner-stated"
 # The statement was retracted while its rows were being written: stale
 # stated rows are in the table and extraction must replace them.
 OWNER_RETRACTED = "owner-retracted"
-# Rows another table's owner stated, copied here without their override.
-OWNER_STATED_COPIED = "owner-stated-copied"
-_OWNER_LOCKED_REASONS = frozenset({OWNER_STATED, OWNER_STATED_COPIED})
+_OWNER_LOCKED_REASONS = frozenset({OWNER_STATED})
 # Bound on re-extraction when statements keep being retracted mid-pass.
 _EXTRACTION_ATTEMPTS = 3
-
-
-def _keep_copied_owner_stated_rows(
-    image_id: str, receipt_id: int
-) -> dict[str, Any] | None:
-    """Keep owner-stated rows that arrived without their override.
-
-    Fact overrides are stated on the dev table only (the data layer
-    refuses the write elsewhere), while the rows they produce are copied
-    by the dev-to-prod mirror. A table that holds a receipt's rows as
-    ``owner-stated-v1`` but no override row at all is therefore looking
-    at a promoted correction, and re-deriving the rows would replace it
-    with the very extraction the owner corrected. A table where the
-    owner retracted the statement still has the (fact-less) override
-    row, so this never keeps a retracted set.
-    """
-    try:
-        stored = dynamo_client.get_receipt_line_items_from_receipt(
-            image_id, receipt_id
-        )
-    except EntityNotFoundError:
-        stored = []
-    if not stored or any(
-        row.extractor_version != OWNER_STATED_EXTRACTOR_VERSION
-        for row in stored
-    ):
-        return None
-    # The items are the owner's and stay as they are; the verdict on
-    # them is this table's to keep current. A summary that changed since
-    # the copy must not leave a stale "match" hiding the receipt from the
-    # worklist, which filters on the stored status.
-    summary_dict, merchant = _summary_context(image_id, receipt_id)
-    recon = reconcile_detailed(
-        [{"price": float(row.price)} for row in stored], summary_dict
-    )
-    refreshed = [
-        replace(
-            row,
-            reconciliation_status=recon.status,
-            baseline_figures_agreeing=recon.baseline_figures_agreeing,
-            merchant_name=row.merchant_name or merchant,
-        )
-        for row in stored
-    ]
-    changed = [new for old, new in zip(stored, refreshed) if new != old]
-    if changed:
-        dynamo_client.add_receipt_line_items(changed)
-    logger.info(
-        "LINE_ITEM_OWNER_STATED %s:%d kept %d copied owner-stated items "
-        "(no override row in this table; %d re-reconciled as %s)",
-        image_id[:8],
-        receipt_id,
-        len(stored),
-        len(changed),
-        recon.status,
-    )
-    return {
-        "items": len(stored),
-        "deleted": 0,
-        "reason": OWNER_STATED_COPIED,
-        "reconciliation": recon.status,
-        "baseline_source": recon.baseline_source,
-        "baseline_figures_agreeing": recon.baseline_figures_agreeing,
-    }
 
 
 def _summary_context(
@@ -457,9 +391,7 @@ def _write_owner_stated_line_items(
     if dynamo_client is None:
         raise ValueError("DYNAMODB_TABLE_NAME environment variable not set")
     override = dynamo_client.get_receipt_fact_override(image_id, receipt_id)
-    if override is None:
-        return _keep_copied_owner_stated_rows(image_id, receipt_id)
-    if override.line_items is None:
+    if override is None or override.line_items is None:
         return None
 
     for _attempt in range(_OWNER_STATED_WRITE_ATTEMPTS):

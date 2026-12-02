@@ -1,9 +1,10 @@
-"""Owner-stated line items move the dev-to-prod fingerprint.
+"""The owner's word on line items moves the dev-to-prod fingerprint.
 
-Extractor rows are deliberately not fingerprinted (the destination
-re-derives them). Owner-stated rows are the exception: the destination
-keeps them, so a correction confined to them must register as a change
-and must not register as one again after it has been copied.
+Line-item ROWS are deliberately not fingerprinted (the destination
+re-derives extractor rows, and writes stated ones from the override).
+The override's line-item facts are: the mirror copies the override row,
+so a correction confined to stated items or a review flag must register
+as a change, and must not register as one again once copied.
 """
 
 import sys
@@ -17,7 +18,6 @@ from moto import mock_aws
 from receipt_dynamo import DynamoClient
 from receipt_dynamo.entities.receipt_fact_override import (
     ReceiptFactOverride,
-    owner_stated_line_items,
 )
 from receipt_dynamo.entities.receipt_line_item import ReceiptLineItem
 
@@ -71,17 +71,17 @@ def _table(name: str) -> DynamoClient:
     return DynamoClient(name)
 
 
-def _stated_rows(items):
-    return owner_stated_line_items(
-        ReceiptFactOverride(
-            image_id=IMAGE_ID,
-            receipt_id=1,
-            line_items=items,
-            line_items_reference="read off the receipt photo",
-        ),
-        merchant_name="CVS Pharmacy",
-        reconciliation_status="match",
+def _override(items=STATED, **changes):
+    fields = dict(
+        image_id=IMAGE_ID,
+        receipt_id=1,
+        line_items=items,
+        line_items_reference="read off the receipt photo",
     )
+    if items is None:
+        fields.pop("line_items_reference")
+    fields.update(changes)
+    return ReceiptFactOverride(**fields)
 
 
 def _extractor_row(name="EACH 2 OR MORE @ ,49"):
@@ -110,18 +110,19 @@ def mock_aws_services(monkeypatch):
 
 @pytest.fixture
 def tables():
-    return _table("SourceTable"), _table("DestinationTable")
+    # The destination is named like the protected table: the mirror
+    # accessor is the one override write it accepts.
+    return _table("SourceTable"), _table("Destination-d7ff76a")
 
 
 def _fingerprint(client):
     import reconcile_dev_to_prod
 
-    # An image whose only rows are extractor line items is not listed.
     entry = reconcile_dev_to_prod._fingerprint_env(client).get(IMAGE_ID, {})
     return entry.get("fp")
 
 
-def test_extractor_rows_do_not_move_the_fingerprint(tables):
+def test_line_item_rows_do_not_move_the_fingerprint(tables):
     source, destination = tables
     source.add_receipt_line_items([_extractor_row()])
     destination.add_receipt_line_items([_extractor_row("SOMETHING ELSE")])
@@ -129,43 +130,79 @@ def test_extractor_rows_do_not_move_the_fingerprint(tables):
     assert _fingerprint(source) == _fingerprint(destination)
 
 
-def test_stating_items_moves_it_and_copying_them_settles_it(tables):
+def test_stating_items_moves_it_and_mirroring_settles_it(tables):
     source, destination = tables
-    source.add_receipt_line_items([_extractor_row()])
-    destination.add_receipt_line_items([_extractor_row()])
-    before = _fingerprint(source)
-
-    source.delete_receipt_line_items_for_receipt(IMAGE_ID, 1)
-    source.add_receipt_line_items(_stated_rows(STATED))
-    assert _fingerprint(source) != before
-    assert _fingerprint(source) != _fingerprint(destination)
-
-    # The mirror copies the rows; the destination keeps them as stated.
-    destination.delete_receipt_line_items_for_receipt(IMAGE_ID, 1)
-    destination.add_receipt_line_items(_stated_rows(STATED))
     assert _fingerprint(source) == _fingerprint(destination)
 
-
-def test_restating_items_moves_it_again(tables):
-    source, destination = tables
-    source.add_receipt_line_items(_stated_rows(STATED))
-    destination.add_receipt_line_items(_stated_rows(STATED))
-    assert _fingerprint(source) == _fingerprint(destination)
-
-    source.delete_receipt_line_items_for_receipt(IMAGE_ID, 1)
-    source.add_receipt_line_items(
-        _stated_rows([{"name": "ONLY ITEM", "price": "5.88", "line_ids": [9]}])
-    )
+    stated = source.add_receipt_fact_override(_override())
     assert _fingerprint(source) != _fingerprint(destination)
 
+    destination.mirror_receipt_fact_override(stated)
+    assert _fingerprint(source) == _fingerprint(destination)
+    assert destination.receipt_line_items_owner_locked(IMAGE_ID, 1)
 
-def test_restating_only_the_line_ids_moves_it(tables):
+
+def test_restating_flagging_and_retracting_each_move_it(tables):
     source, destination = tables
-    source.add_receipt_line_items(_stated_rows(STATED))
-    destination.add_receipt_line_items(_stated_rows(STATED))
+    stated = source.add_receipt_fact_override(_override())
+    destination.mirror_receipt_fact_override(stated)
 
+    # Only the OCR lines an item is tied to change.
     moved = [dict(STATED[0], line_ids=[10, 11]), STATED[1]]
-    source.delete_receipt_line_items_for_receipt(IMAGE_ID, 1)
-    source.add_receipt_line_items(_stated_rows(moved))
-
+    restated = stated.with_fact(
+        "line_items", moved, "line ids corrected", revision=2
+    )
+    source.update_receipt_fact_override(restated, expected_revision=1)
     assert _fingerprint(source) != _fingerprint(destination)
+    destination.mirror_receipt_fact_override(restated)
+    assert _fingerprint(source) == _fingerprint(destination)
+
+    flagged = restated.with_fact(
+        "line_items_review", "needs_review", "price looks off", revision=3
+    )
+    source.update_receipt_fact_override(flagged, expected_revision=2)
+    assert _fingerprint(source) != _fingerprint(destination)
+    destination.mirror_receipt_fact_override(flagged)
+
+    retracted = flagged.with_fact("line_items", None, None, revision=4)
+    source.update_receipt_fact_override(retracted, expected_revision=3)
+    assert _fingerprint(source) != _fingerprint(destination)
+    destination.mirror_receipt_fact_override(retracted)
+    assert _fingerprint(source) == _fingerprint(destination)
+    assert not destination.receipt_line_items_owner_locked(IMAGE_ID, 1)
+
+
+def test_a_date_only_override_does_not_move_it(tables):
+    """Dev rows stated before the mirror copied overrides have no prod
+    counterpart; hashing them would REPLACE every such image."""
+    source, destination = tables
+    source.add_receipt_fact_override(
+        ReceiptFactOverride(
+            image_id=IMAGE_ID,
+            receipt_id=1,
+            date="2026-09-11",
+            date_reference="Chase statement",
+        )
+    )
+
+    assert _fingerprint(source) == _fingerprint(destination)
+
+
+def test_only_the_mirror_may_write_an_override_to_a_protected_table(tables):
+    _source, destination = tables
+    from receipt_dynamo.data.shared_exceptions import EntityValidationError
+
+    with pytest.raises(EntityValidationError):
+        destination.add_receipt_fact_override(_override())
+    with pytest.raises(EntityValidationError):
+        destination.restore_receipt_fact_override(_override())
+    assert destination.get_receipt_fact_override(IMAGE_ID, 1) is None
+
+    destination.mirror_receipt_fact_override(_override(revision=4))
+    stored = destination.get_receipt_fact_override(IMAGE_ID, 1)
+    assert stored.revision == 4 and len(stored.line_items) == 2
+    with pytest.raises(EntityValidationError):
+        destination.update_receipt_fact_override(
+            stored.with_fact("line_items", None, None, revision=5),
+            expected_revision=4,
+        )

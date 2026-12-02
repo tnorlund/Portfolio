@@ -402,36 +402,6 @@ def test_a_statement_made_during_an_extractor_pass_wins(client, monkeypatch):
     ]
 
 
-def test_copied_owner_stated_rows_survive_where_no_override_exists(client):
-    """The dev-to-prod mirror copies stated rows but never the override
-    (the data layer refuses that write), so the destination's own
-    recompute must keep them instead of re-deriving the rows."""
-    client.upsert_receipt_summary(summary())
-    copied = owner_stated_line_items(
-        ReceiptFactOverride(
-            image_id=IMAGE_ID,
-            receipt_id=RECEIPT_ID,
-            line_items=STATED,
-            line_items_reference="stated on the source table",
-        ),
-        merchant_name=MERCHANT,
-        reconciliation_status="match",
-    )
-    client.add_receipt_line_items(copied)
-
-    result = line_item_processor.update_receipt_line_items(
-        IMAGE_ID, RECEIPT_ID
-    )
-
-    # No words or ITEMS section here: without the rule this pass would
-    # delete every row as "no-items-zone".
-    assert result["reason"] == "owner-stated-copied"
-    assert result["items"] == 4 and result["deleted"] == 0
-    assert [row.name for row in stored(client)] == [
-        item["name"] for item in STATED
-    ]
-
-
 def test_extractor_rows_without_an_override_are_still_rederived(client):
     client.upsert_receipt_summary(summary())
     client.add_receipt_line_items([extractor_row(0), extractor_row(1)])
@@ -487,74 +457,58 @@ def test_a_statement_made_then_retracted_mid_pass_leaves_no_stated_rows(
     assert record.summary.item_count == 0
 
 
-def test_copied_rows_are_re_reconciled_when_the_summary_changes(client):
-    """The items stay; a stale "match" must not hide the receipt from
-    the worklist, which filters on the stored status."""
-    client.upsert_receipt_summary(summary())
-    copied = owner_stated_line_items(
-        ReceiptFactOverride(
-            image_id=IMAGE_ID,
-            receipt_id=RECEIPT_ID,
-            line_items=STATED,
-            line_items_reference="stated on the source table",
-        ),
-        merchant_name=MERCHANT,
-        reconciliation_status="match",
-    )
-    client.add_receipt_line_items(copied)
-
-    client.upsert_receipt_summary(summary(subtotal=25.00))
-    result = line_item_processor.update_receipt_line_items(
-        IMAGE_ID, RECEIPT_ID
-    )
-
-    assert result["reason"] == "owner-stated-copied"
-    assert result["reconciliation"] == "mismatch"
-    rows = stored(client)
-    assert {row.reconciliation_status for row in rows} == {"mismatch"}
-    assert [(row.name, row.price) for row in rows] == [
-        (item["name"], item["price"]) for item in STATED
-    ]
-    assert {row.extractor_version for row in rows} == {
-        OWNER_STATED_EXTRACTOR_VERSION
-    }
-
-
 def test_owner_lock_is_one_question_for_every_writer(client):
+    """The override row decides alone; rows never do, because any
+    writer could replace them."""
     locked = client.receipt_line_items_owner_locked
     assert locked(IMAGE_ID, RECEIPT_ID) is False
 
-    # Extractor rows, no override: not locked.
-    client.add_receipt_line_items([extractor_row(0)])
-    assert locked(IMAGE_ID, RECEIPT_ID) is False
-
-    # Owner-stated rows with no override row: a copied statement.
-    client.delete_receipt_line_items_for_receipt(IMAGE_ID, RECEIPT_ID)
+    # Rows marked owner-stated but no override: not locked, and the
+    # stage re-derives them like any other rows.
     client.add_receipt_line_items(
         owner_stated_line_items(
             ReceiptFactOverride(
                 image_id=IMAGE_ID,
                 receipt_id=RECEIPT_ID,
                 line_items=STATED,
-                line_items_reference="stated on the source table",
+                line_items_reference="stated elsewhere",
             )
         )
     )
-    assert locked(IMAGE_ID, RECEIPT_ID) is True
-
-    # A mixed set is not a copied statement.
-    client.add_receipt_line_items([extractor_row(7)])
     assert locked(IMAGE_ID, RECEIPT_ID) is False
-    client.delete_receipt_line_items_for_receipt(IMAGE_ID, RECEIPT_ID)
 
-    # Stated here: locked whatever the rows are.
     override = state(client)
     assert locked(IMAGE_ID, RECEIPT_ID) is True
 
-    # Retracted here: the fact-less row unlocks even leftover stated rows.
-    client.add_receipt_line_items(owner_stated_line_items(override))
     client.update_receipt_fact_override(
         override.with_fact("line_items", None, None, revision=2),
         expected_revision=1,
     )
     assert locked(IMAGE_ID, RECEIPT_ID) is False
+
+
+def test_a_mirrored_override_locks_the_destination_like_the_source(client):
+    """What the dev-to-prod mirror delivers: the override row, written
+    before the rows. The destination's own pass then writes the stated
+    items, whatever line items were or were not copied."""
+    client.upsert_receipt_summary(summary())
+    client.mirror_receipt_fact_override(
+        ReceiptFactOverride(
+            image_id=IMAGE_ID,
+            receipt_id=RECEIPT_ID,
+            revision=7,
+            line_items=STATED,
+            line_items_reference="stated on the source table",
+        )
+    )
+    client.add_receipt_line_items([extractor_row(0), extractor_row(1)])
+
+    result = line_item_processor.update_receipt_line_items(
+        IMAGE_ID, RECEIPT_ID
+    )
+
+    assert result["reason"] == "owner-stated"
+    assert result["override_revision"] == 7
+    assert [row.name for row in stored(client)] == [
+        item["name"] for item in STATED
+    ]

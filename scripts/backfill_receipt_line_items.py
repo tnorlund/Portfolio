@@ -309,9 +309,8 @@ def main() -> None:
                     )
         if args.apply and dynamo is not None:
             if dynamo.receipt_line_items_owner_locked(img, rid):
-                # The owner stated this receipt's items (here, or on the
-                # table they were copied from); an extractor rewrite
-                # would discard them.
+                # The owner stated this receipt's items; an extractor
+                # rewrite would discard them.
                 stats["skipped-owner-stated"] += 1
             elif worker_decoded and not args.replace_worker_rows:
                 stats["skipped-worker-decoded"] += 1

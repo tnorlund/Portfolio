@@ -8,9 +8,13 @@ where the copier calls DynamoClient:
   with ``allow_non_core_labels=True``. Without it the DAL raises for the
   whole batch, and because that raise leaves ``copy_image_entities``, it
   also aborts every entity queued after labels.
-* ReceiptFactOverride rows must never be written. Owner facts are stated
-  on the dev table only and the DAL refuses them on prod; attempting the
-  write aborts embeddings and routing decisions for that image.
+* ReceiptFactOverride rows are written with the mirror-only accessor.
+  Facts are still stated on the dev table alone, and every editing
+  accessor refuses prod -- calling one of those here raises out of the
+  copier and aborts embeddings and routing decisions for that image. The
+  mirror accessor is the single write prod accepts, and the row must
+  land before anything that wakes prod's updaters: it is the only record
+  that the owner stated a receipt's line items.
 """
 
 import os
@@ -69,31 +73,99 @@ def test_legacy_labels_are_restored_with_the_bypass():
         assert call.kwargs.get("allow_non_core_labels") is True
 
 
-def test_fact_overrides_are_never_written_to_prod():
+def _override(**changes):
+    row = {
+        "image_id": IMAGE_ID,
+        "receipt_id": 1,
+        "revision": 3,
+        "date": "2026-09-11",
+        "date_reference": "Chase statement 2026-09-11 $47.18",
+        "merchant_name": None,
+        "merchant_name_reference": None,
+        "source": "owner",
+        "changed_at": TS,
+        "line_items": [
+            {
+                "name": "BLOOM PEACH MANGO 12Z",
+                "price": "2.50",
+                "quantity": None,
+                "unit_price": None,
+                "is_discount": False,
+                "line_ids": [9, 10],
+            }
+        ],
+        "line_items_reference": "read off the receipt photo",
+        "line_items_review": None,
+        "line_items_review_reference": None,
+    }
+    row.update(changes)
+    return row
+
+
+def test_fact_overrides_are_mirrored_and_never_edited_on_prod():
     client, stats = _copy(
         {
-            "receipt_fact_overrides": [
-                {
-                    "image_id": IMAGE_ID,
-                    "receipt_id": 1,
-                    "revision": 1,
-                    "date": "2026-09-11",
-                    "date_reference": None,
-                    "merchant_name": None,
-                    "merchant_name_reference": None,
-                    "source": "owner",
-                    "changed_at": TS,
-                }
-            ],
+            "receipt_fact_overrides": [_override()],
             # entities queued AFTER fact overrides must still be written
             "ocr_routing_decisions": [],
         }
     )
     assert stats["errors"] == []
-    client.add_receipt_fact_override.assert_not_called()
-    client.add_receipt_fact_overrides.assert_not_called()
-    # still reported so the operator can see they were left behind
     assert stats["receipt_fact_overrides"] == 1
+    client.mirror_receipt_fact_override.assert_called_once()
+    (mirrored,), _ = client.mirror_receipt_fact_override.call_args
+    # Exactly the source row: same revision, same facts.
+    assert mirrored.revision == 3
+    assert mirrored.date == "2026-09-11"
+    assert mirrored.line_items[0]["name"] == "BLOOM PEACH MANGO 12Z"
+    # The editing accessors refuse prod and would abort the copy.
+    client.add_receipt_fact_override.assert_not_called()
+    client.update_receipt_fact_override.assert_not_called()
+    client.restore_receipt_fact_override.assert_not_called()
+
+
+def test_fact_overrides_land_before_anything_that_wakes_the_updaters():
+    """The override row is the only record that the owner stated a
+    receipt's line items. If it arrived after the sections, summaries,
+    labels or line items that fire prod's stages, a pass could run in
+    the gap, find no statement and replace the copied rows."""
+    client, stats = _copy(
+        {
+            "receipt_fact_overrides": [_override()],
+            "receipt_word_labels": [_label(1, "PHONE")],
+            "receipt_sections": [],
+            "receipt_line_items": [],
+            "receipt_summaries": [],
+        }
+    )
+    assert stats["errors"] == []
+    order = [name for name, _, _ in client.mock_calls]
+    mirrored_at = order.index("mirror_receipt_fact_override")
+    for later in (
+        "add_receipt_word_labels",
+        "add_receipt_sections",
+        "add_receipt_line_items",
+        "add_receipt_summaries",
+    ):
+        if later in order:
+            assert order.index(later) > mirrored_at
+    # only stream-inert rows and the re-OCR ledger may come first
+    assert set(order[:mirrored_at]) <= {"add_images", "add_ocr_jobs"}
+
+
+def test_dry_run_counts_overrides_without_writing_them():
+    client = MagicMock()
+    stats = copy_image_entities(
+        {"receipt_fact_overrides": [_override()]},
+        client,
+        "devraw",
+        "prodraw",
+        "devcdn",
+        "prodcdn",
+        dry_run=True,
+    )
+    assert stats["receipt_fact_overrides"] == 1
+    client.mirror_receipt_fact_override.assert_not_called()
 
 
 def _ocr_job(job_id, bucket="devraw"):
