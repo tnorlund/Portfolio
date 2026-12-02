@@ -582,6 +582,10 @@ class _WorklistClient:
 
     overrides = ()
     merchants: dict = {}
+    direct_rows: dict = {}
+
+    def get_receipt_line_items_from_receipt(self, image_id, receipt_id):
+        return list(self.direct_rows.get((image_id, receipt_id), []))
 
     def list_receipt_fact_overrides(self, limit=None, last_evaluated_key=None):
         return list(self.overrides), None
@@ -1029,3 +1033,30 @@ def test_readers_sum_owner_stated_rows_with_their_discounts(label):
         module.get_receipt_line_items_impl(view_client, VALID_IMAGE_ID, 1)
     )
     assert view["items_sum"] == 9.12 and view["delta"] == -0.88
+
+
+@pytest.mark.parametrize("label", sorted(SERVER_FILES))
+def test_worklist_reads_a_flagged_receipt_the_scan_never_reached(label):
+    """A capped scan must not report a flagged receipt as having no
+    rows: its rows are read directly."""
+    pytest.importorskip("receipt_dynamo")
+    module = _load_module(label, SERVER_FILES[label])
+    client = _WorklistClient([[]], {(VALID_IMAGE_ID, 1): 5.00})
+    client.overrides = [_flag(VALID_IMAGE_ID)]
+    client.direct_rows = {
+        (VALID_IMAGE_ID, 1): [
+            _line_item(0, "APPLES", "3.00", reconciliation_status="match"),
+            _line_item(1, "BANANAS", "2.00", reconciliation_status="match"),
+        ]
+    }
+
+    result = asyncio.run(
+        module.list_reconciliation_worklist_impl(client, status="mismatch")
+    )
+
+    (row,) = result["worklist"]
+    assert row["queue_reason"] == "flagged"
+    assert row["items"] == 2
+    assert row["reconciliation_status"] == "match"
+    assert row["items_sum"] == 5.00 and row["delta"] == 0.0
+    assert row["merchant"] == "Test Mart"

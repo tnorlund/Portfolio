@@ -348,6 +348,9 @@ def _fingerprint_env(client: DynamoClient) -> dict:
                 (
                     o.receipt_id,
                     json.dumps(o.line_items, sort_keys=True),
+                    # Why the owner knows them: a provenance-only
+                    # restatement must reach the destination too.
+                    _opt(o.line_items_reference),
                     _opt(o.line_items_review),
                     _opt(o.line_items_review_reference),
                 )

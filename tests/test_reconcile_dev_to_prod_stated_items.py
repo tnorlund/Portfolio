@@ -157,15 +157,25 @@ def test_restating_flagging_and_retracting_each_move_it(tables):
     destination.mirror_receipt_fact_override(restated)
     assert _fingerprint(source) == _fingerprint(destination)
 
-    flagged = restated.with_fact(
-        "line_items_review", "needs_review", "price looks off", revision=3
+    # Only the reason the owner gives for the same items changes.
+    sourced = restated.with_fact(
+        "line_items", moved, "confirmed against the bank line", revision=3
     )
-    source.update_receipt_fact_override(flagged, expected_revision=2)
+    source.update_receipt_fact_override(sourced, expected_revision=2)
+    assert _fingerprint(source) != _fingerprint(destination)
+    destination.mirror_receipt_fact_override(sourced)
+    assert _fingerprint(source) == _fingerprint(destination)
+    restated = sourced
+
+    flagged = restated.with_fact(
+        "line_items_review", "needs_review", "price looks off", revision=4
+    )
+    source.update_receipt_fact_override(flagged, expected_revision=3)
     assert _fingerprint(source) != _fingerprint(destination)
     destination.mirror_receipt_fact_override(flagged)
 
-    retracted = flagged.with_fact("line_items", None, None, revision=4)
-    source.update_receipt_fact_override(retracted, expected_revision=3)
+    retracted = flagged.with_fact("line_items", None, None, revision=5)
+    source.update_receipt_fact_override(retracted, expected_revision=4)
     assert _fingerprint(source) != _fingerprint(destination)
     destination.mirror_receipt_fact_override(retracted)
     assert _fingerprint(source) == _fingerprint(destination)

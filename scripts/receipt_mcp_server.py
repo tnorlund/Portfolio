@@ -7033,8 +7033,13 @@ async def list_reconciliation_worklist_impl(
             _line_item_review_flags(dynamo_client) if review_queue else {}
         )
         for key in flagged:
-            # A flagged receipt with no stored rows still needs repair.
-            receipts.setdefault(
+            if key in receipts:
+                continue
+            # Not seen by the scan above: either the receipt has no rows
+            # (it still needs repair) or the scan was cut short before
+            # reaching them. Read its rows directly, so a capped scan
+            # never reports a flagged receipt as empty.
+            bucket = receipts.setdefault(
                 key,
                 {
                     "merchant": None,
@@ -7044,6 +7049,23 @@ async def list_reconciliation_worklist_impl(
                     "rows": [],
                 },
             )
+            try:
+                rows = dynamo_client.get_receipt_line_items_from_receipt(*key)
+            except EntityNotFoundError:
+                rows = []
+            for li in rows:
+                bucket["items"] += 1
+                bucket["rows"].append(li)
+                bucket["priced"].append(
+                    {
+                        "price": float(li.price),
+                        "is_discount": bool(li.is_discount),
+                    }
+                )
+                if li.merchant_name and not bucket["merchant"]:
+                    bucket["merchant"] = li.merchant_name
+                if li.reconciliation_status:
+                    bucket["statuses"].add(li.reconciliation_status)
 
         needle = (merchant_name or "").strip().lower()
         candidates = []
