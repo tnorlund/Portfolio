@@ -204,12 +204,16 @@ import Testing
         let name: String
         let words: [ZoneWord]
         let itemsLineIds: [Int]
+        /// Present on the gated price-repair cases only: the printed
+        /// summary the decode is given (nil = decode without one).
+        let summary: ExpectedSummary?
         let items: [ExpectedItem]
 
         enum CodingKeys: String, CodingKey {
             case name = "case"
             case words
             case itemsLineIds = "items_line_ids"
+            case summary
             case items
         }
     }
@@ -505,9 +509,13 @@ import Testing
 
         var failures: [String] = []
         for testCase in cases {
+            // Summary-bearing cases exercise the gated price repair (the
+            // trial ladder in `extractParsedItems`), which a summary-less
+            // decode can never reach.
             let got = extractLineItems(
                 words: testCase.words,
-                zoneLineIds: Set(testCase.itemsLineIds)
+                zoneLineIds: Set(testCase.itemsLineIds),
+                summary: testCase.summary?.asSummary
             )
             failures += diffItems(
                 got, testCase.items, label: "guard[\(testCase.name)]"

@@ -216,6 +216,28 @@ _ROW_RULE_REFUSALS = [
     (["BLOOM"], ["Z", ".50F"], 0.50),
     (["BLOOM"], ["O", ".50F"], 0.50),
     (["BLOOM"], ["1O", ".50"], 0.50),
+    # ... in any sign or digit form OCR returns (#1770 round 2). U+2212
+    # MINUS made "\u22125" the NAME anchor: non-ASCII counted as a letter,
+    # so the token hid itself from the prefix check and 0.99 shipped.
+    (["TOMATOES"], ["\u22125", ".99T"], 0.99),
+    (["TOMATOES"], ["\uff0d5", ".99T"], 0.99),
+    (["TOMATOES"], ["\u20135", ".99T"], 0.99),
+    (["TOMATOES"], ["\ufe635", ".99T"], 0.99),
+    (["RETURNED", "GUM"], ["\u2212", ".99"], 0.99),
+    (["TOMATOES"], ["\u20ac5", ".99"], 0.99),
+    (["TOMATOES"], ["\u00a55", ".99"], 0.99),
+    (["TOMATOES"], ["\uff045", ".99"], 0.99),
+    (["TOMATOES"], ["\uff15", ".99"], 0.99),
+    (["TOMATOES"], ["\u0665", ".99"], 0.99),
+    (["TOMATOES"], ["\u00b2", ".99"], 0.99),
+    # a separator-only join supplies the dollars just as a restore does
+    (["TOMATOES"], ["5", ".", "99T"], 0.99),
+    (["TOMATOES"], ["\u22125", ".", "99T"], 0.99),
+    (["BLOOM"], ["Z", ".", "50F"], 0.50),
+    # a symbol is not a product name
+    (["\u20ac"], [".88"], 0.88),
+    (["\u2212"], [".88"], 0.88),
+    (["\uff15\uff15"], [".88"], 0.88),
     # no product name on the row
     ([], [".14"], 0.14),
     (["EA"], [".88"], 0.88),
@@ -381,6 +403,24 @@ def test_zero_valued_repair_needs_independent_evidence() -> None:
         W(2, 3, ".00T", 0.30, 0.40),
     ]
     assert _prices(off, exact) == [2.50, 3.00]
+
+
+def test_free_row_pass_does_not_read_cents_after_an_integer() -> None:
+    """#1770 round 2: on an already-exact receipt ``TOMATOES 5 . 00T``
+    became a free TOMATOES row. The free-row pass supplies the dollars
+    too, so the printed 5 before the separator refuses it."""
+    for price in (["5", ".", "00T"], ["5", ".00T"], ["\u22125", ".", "OOT"]):
+        words = _ANCHOR + _row(1, 0.50, ["TOMATOES"], price)
+        assert _prices(words, {"subtotal": 3.00}) == [3.00], price
+
+
+def test_a_join_with_its_own_dollars_ignores_a_size_token() -> None:
+    """The prefix rule is for repairs that SUPPLY the dollars. The real
+    CVS row is "... MANGO 1ZZ 2. 50F": "1ZZ" is OCR for the size 12Z and
+    must not veto the join that already carries its dollars."""
+    words = _ANCHOR + _row(1, 0.50, ["BLOOM", "1ZZ"], ["2.", "50F"])
+
+    assert _prices(words, {"subtotal": 5.50}) == [2.50, 3.00]
 
 
 def test_repair_on_a_discount_row_is_not_made() -> None:

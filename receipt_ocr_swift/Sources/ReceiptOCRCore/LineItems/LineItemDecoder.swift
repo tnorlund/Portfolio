@@ -219,11 +219,21 @@ enum LineItemRegex {
     /// Strips amounts before the settlement vocabulary test
     static let amountStrip = Rx("\\$?\\d[\\d.,]*")
     /// merge_price_fragments: left token "1." / "5," / "$12."
-    static let fragmentLeft = Rx("\\$?\\d{1,4}[.,]")
-    static let fragmentRight = Rx("\\d{2}")
+    static let fragmentLeft = Rx("\\$?[0-9]{1,4}[.,]")
+    static let fragmentRight = Rx("[0-9]{2}")
     /// merge_price_fragments: "5" + ".99"
-    static let fragmentBareLeft = Rx("\\$?\\d{1,4}")
-    static let fragmentDotCents = Rx("\\.\\d{2}")
+    static let fragmentBareLeft = Rx("\\$?[0-9]{1,4}")
+    static let fragmentDotCents = Rx("\\.[0-9]{2}")
+    /// Gated price repair (blocks.repair_priceless_band), ASCII classes
+    /// only. _LEADING_DOT_RE: a price printed with no leading zero.
+    static let repairLeadingDot = Rx("(\\$?)\\.([0-9]{2})((?:[TFNOAB]X?)?)")
+    /// _FLAGGED_CENTS_RE: two cents digits plus an optional tax flag.
+    static let repairFlaggedCents = Rx("[0-9]{2}(?:[TFNOAB]X?)?")
+    /// _LONE_SEP_RE: a dollars token that is only the separator.
+    static let repairLoneSep = Rx("(\\$?)[.,]")
+    /// _GLYPH_LEFT_RE / _GLYPH_RIGHT_RE: `O`/`Z` read for `0`/`2`.
+    static let repairGlyphLeft = Rx("(\\$?)([0-9OoZz]{0,2})[.,]")
+    static let repairGlyphRight = Rx("([0-9OoZz]{2})((?:[TFNOAB]X?)?)")
     /// PER_UNIT_RATE_RE
     static let perUnitRate = Rx(
         "\\bPER\\s+(?:OZ|LB|LBS|KG|G|GAL|EA|EACH|CT|PK|ITEM|UNIT)\\b",
@@ -512,55 +522,134 @@ func asciiUpper(_ text: String) -> String {
     return String(out)
 }
 
-/// Port of `geometry._multi_buy_leftover_names_a_product`. Works on
-/// Unicode scalars, as Python works on code points, so a combining mark
-/// or a non-BMP character cannot regroup tokens differently here. Any
-/// token that carries a letter (A-Z, or anything non-ASCII) and is not
-/// unit/promo vocabulary or a flagged amount names a product: `7UP`,
-/// `V8`, `M&M` and `WD-40` all fail `nameIsReal`, and a product row with
-/// the deal on its own band must keep its item.
+/// _NON_LETTER_RANGES: non-ASCII code points that are not letters for the
+/// name tests. Numeric ranges, not Unicode properties, so Python and
+/// Swift classify every code point identically by construction.
+private let nonLetterRanges: [ClosedRange<UInt32>] = [
+    0x0080...0x00BF, 0x00D7...0x00D7, 0x00F7...0x00F7, 0x0660...0x0669,
+    0x06F0...0x06F9, 0x2000...0x20CF, 0x2190...0x23FF, 0xFE50...0xFE6F,
+    0xFF00...0xFF20, 0xFF3B...0xFF40, 0xFF5B...0xFF65, 0xFFE0...0xFFEE,
+]
+/// _SIGN_CHARS: minus and dash forms OCR returns for a sign.
+private let signScalars: Set<UInt32> = [
+    0x2D, 0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xFE63,
+    0xFF0D,
+]
+/// _NON_ASCII_DIGIT_RANGES
+private let nonAsciiDigitRanges: [ClosedRange<UInt32>] = [
+    0x00B2...0x00B3, 0x00B9...0x00B9, 0x0660...0x0669, 0x06F0...0x06F9,
+    0x2070...0x2079, 0x2080...0x2089, 0xFF10...0xFF19,
+]
+
+private func isAsciiLetter(_ v: UInt32) -> Bool {
+    (v >= 65 && v <= 90) || (v >= 97 && v <= 122)
+}
+
+private func isAsciiAlnum(_ v: UInt32) -> Bool {
+    isAsciiLetter(v) || (v >= 48 && v <= 57)
+}
+
+/// _CURRENCY_CHARS
+private func isCurrencyScalar(_ v: UInt32) -> Bool {
+    v == 0x24 || (v >= 0xA2 && v <= 0xA5) || v == 0xFF04 || v == 0xFFE0
+        || v == 0xFFE1 || v == 0xFFE5 || v == 0xFFE6
+        || (v >= 0x20A0 && v <= 0x20CF)
+}
+
+/// _PRICE_GLYPHS: O o Z z
+private func isPriceGlyph(_ v: UInt32) -> Bool {
+    v == 79 || v == 111 || v == 90 || v == 122
+}
+
+/// Port of `geometry._is_name_char`.
+func isNameChar(_ v: UInt32) -> Bool {
+    if v < 128 { return isAsciiLetter(v) }
+    return !nonLetterRanges.contains { $0.contains(v) }
+}
+
+/// Port of `geometry._is_price_like_token`: no name content beyond the
+/// O/Z digit confusions. Never a name anchor.
+func isPriceLikeToken(_ token: String) -> Bool {
+    token.unicodeScalars.allSatisfy {
+        isPriceGlyph($0.value) || !isNameChar($0.value)
+    }
+}
+
+/// Port of `geometry._is_sign_token`.
+func isSignToken(_ token: String) -> Bool {
+    !token.unicodeScalars.isEmpty
+        && token.unicodeScalars.allSatisfy { signScalars.contains($0.value) }
+}
+
+/// Port of `geometry._is_monetary_prefix_token`: a sign on its own, or --
+/// once signs and currency symbols come off -- something that starts
+/// with a digit (any script) or an O/Z glyph.
+func isMonetaryPrefixToken(_ token: String) -> Bool {
+    let all = token.unicodeScalars.map(\.value)
+    if all.isEmpty || !isPriceLikeToken(token) { return false }
+    var lo = 0
+    var hi = all.count
+    while lo < hi, signScalars.contains(all[lo]) || isCurrencyScalar(all[lo]) {
+        lo += 1
+    }
+    while hi > lo,
+        signScalars.contains(all[hi - 1]) || isCurrencyScalar(all[hi - 1])
+    {
+        hi -= 1
+    }
+    if lo == hi { return all.contains { signScalars.contains($0) } }
+    let first = all[lo]
+    return (first >= 48 && first <= 57) || isPriceGlyph(first)
+        || nonAsciiDigitRanges.contains { $0.contains(first) }
+}
+
+/// Port of `geometry._token_names_a_product`: whether one
+/// ASCII-uppercased token is product-name content. Works on Unicode
+/// scalars, as Python works on code points. Any token that carries a
+/// letter and is not unit/promo vocabulary or a flagged amount names
+/// something: `7UP`, `V8`, `M&M` and `WD-40` all fail `nameIsReal`.
+func tokenNamesAProduct(_ token: String) -> Bool {
+    let scalars = Array(token.unicodeScalars)
+    if !scalars.contains(where: { isNameChar($0.value) }) {
+        return false  // amounts, counts, punctuation, symbols
+    }
+    if LineItemRegex.multiBuyFlaggedAmount.fullMatch(token) != nil {
+        return false
+    }
+    var start = 0
+    var end = scalars.count
+    while start < end,
+        !(isAsciiAlnum(scalars[start].value) || isNameChar(scalars[start].value))
+    {
+        start += 1
+    }
+    while end > start,
+        !(isAsciiAlnum(scalars[end - 1].value)
+            || isNameChar(scalars[end - 1].value))
+    {
+        end -= 1
+    }
+    // Swift String equality is canonical equivalence (KELVIN SIGN + G
+    // equals "KG"); Python compares code points. A non-ASCII core is
+    // therefore never vocabulary, decided before the Set lookup.
+    if scalars[start..<end].contains(where: { $0.value > 127 }) {
+        return true
+    }
+    var core = String.UnicodeScalarView()
+    core.append(contentsOf: scalars[start..<end])
+    return !multiBuyNoiseWords.contains(String(core))
+}
+
+/// Port of `geometry._multi_buy_leftover_names_a_product`: tokens split on
+/// the ASCII space, scalar-wise so a combining mark cannot regroup them.
 func multiBuyLeftoverNamesAProduct(_ leftover: String) -> Bool {
-    func isAlnum(_ v: UInt32) -> Bool {
-        (v >= 65 && v <= 90) || (v >= 97 && v <= 122) || (v >= 48 && v <= 57)
-    }
-    let tokens = leftover.unicodeScalars.split(
+    leftover.unicodeScalars.split(
         separator: " ", omittingEmptySubsequences: true
-    )
-    for token in tokens {
-        let scalars = Array(token)
-        if !scalars.contains(where: {
-            ($0.value >= 65 && $0.value <= 90) || $0.value > 127
-        }) {
-            continue  // amounts, counts, punctuation
-        }
+    ).contains { token in
         var view = String.UnicodeScalarView()
-        view.append(contentsOf: scalars)
-        if LineItemRegex.multiBuyFlaggedAmount.fullMatch(String(view)) != nil {
-            continue
-        }
-        var start = 0
-        var end = scalars.count
-        while start < end,
-            !(isAlnum(scalars[start].value) || scalars[start].value > 127)
-        {
-            start += 1
-        }
-        while end > start,
-            !(isAlnum(scalars[end - 1].value) || scalars[end - 1].value > 127)
-        {
-            end -= 1
-        }
-        // Swift String equality is canonical equivalence (KELVIN SIGN + G
-        // equals "KG"); Python compares code points. A non-ASCII core is
-        // therefore never vocabulary, decided before the Set lookup.
-        if scalars[start..<end].contains(where: { $0.value > 127 }) {
-            return true
-        }
-        var core = String.UnicodeScalarView()
-        core.append(contentsOf: scalars[start..<end])
-        if !multiBuyNoiseWords.contains(String(core)) { return true }
+        view.append(contentsOf: token)
+        return tokenNamesAProduct(String(view))
     }
-    return false
 }
 
 /// Port of `geometry.is_multi_buy_promo_annotation`: a "<n> OR MORE"
@@ -765,6 +854,12 @@ func lineAmounts(_ words: [ZoneWord]) -> [Double] {
 
 // MARK: - parse_band (geometry.parse_band)
 
+/// (line_id, word_id): the identity of one OCR word.
+struct WordKey: Hashable {
+    let lineId: Int
+    let wordId: Int
+}
+
 /// Parsed contents of one visual band. A class so that the META-absorption
 /// stage's mutations (quantity transplant) are shared with the emission
 /// stage, exactly like the Python dicts in `parsed_cache`.
@@ -782,6 +877,9 @@ final class ParsedBand {
     /// The band's own words (Python's `band` key). Carried so the
     /// quantity-attachment pass can re-read the row's glyphs.
     var bandWords: [ZoneWord] = []
+    /// The word the price was read from (Python `price_word_id`), as
+    /// (line_id, word_id). nil when the band carried no price word.
+    var priceWordKey: WordKey?
 
     init(
         name: String, quantity: Double?, unitPrice: Double?, price: Double,
@@ -1048,6 +1146,11 @@ func parseBand(_ band: [ZoneWord]) -> ParsedBand? {
         nAmounts: amounts.count
     )
     parsed.bandWords = band
+    if let pi = priceIdx {
+        parsed.priceWordKey = WordKey(
+            lineId: band[pi].lineId, wordId: band[pi].wordId
+        )
+    }
     return parsed
 }
 
@@ -1468,13 +1571,14 @@ public func extractLineItems(
 /// Priors are immutable after load; cache them process-wide.
 private let defaultPriors: [String: RolePrior] = loadDefaultPriors()
 
-/// `extract_items` with explicit priors (parity with
-/// `decode_band_blocks(ocr, priors, summary)`).
+/// `extract_items` with explicit priors: the band-block decode, the
+/// printed-total constraint and the gated price repair
+/// (`extractParsedItems`).
 public func extractLineItems(
     words: [ZoneWord], zoneLineIds: Set<Int>, priors: [String: RolePrior],
     summary: LineItemSummary? = nil
 ) -> [DecodedLineItem] {
-    decodeBandBlocks(
+    extractParsedItems(
         words: words, zoneLineIds: zoneLineIds, priors: priors,
         summary: summary
     ).map { p in
@@ -1515,21 +1619,7 @@ public func mergePriceFragments(_ words: [ZoneWord]) -> [ZoneWord] {
             let nxt = ws[i + 1]
             let gap = nxt.x - w.x
             if gap >= 0, gap < 0.08 {
-                let joined: String?
-                if LineItemRegex.fragmentLeft.fullMatch(w.text) != nil,
-                    LineItemRegex.fragmentRight.fullMatch(nxt.text) != nil
-                {
-                    joined =
-                        w.text.replacingOccurrences(of: ",", with: ".")
-                        + nxt.text
-                } else if LineItemRegex.fragmentBareLeft.fullMatch(w.text)
-                    != nil,
-                    LineItemRegex.fragmentDotCents.fullMatch(nxt.text) != nil
-                {
-                    joined = w.text + nxt.text
-                } else {
-                    joined = nil
-                }
+                let joined = joinPriceFragmentPair(w.text, nxt.text)
                 if let joined {
                     let merged = ZoneWord(
                         lineId: w.lineId,

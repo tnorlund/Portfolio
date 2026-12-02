@@ -1180,6 +1180,96 @@ def _is_ascii_alnum(ch: str) -> bool:
     return "A" <= ch <= "Z" or "a" <= ch <= "z" or "0" <= ch <= "9"
 
 
+# Non-ASCII code points that are NOT letters for the name tests below.
+# A non-ASCII character counts as name content so a product name in
+# another script is never mistaken for noise -- but "non-ASCII" also
+# covers minus signs, currency symbols, fullwidth and Arabic-Indic
+# digits, superscripts and invisible spaces, and a token made of those
+# plus digits ("\u22125", "\u20ac5", "\uff15") posed as a product name.
+# Listed as numeric ranges, not Unicode properties, so the Swift port
+# classifies every code point identically by construction.
+_NON_LETTER_RANGES = (
+    (0x0080, 0x00BF),  # Latin-1 symbols: cent/pound/yen, NBSP, 2 3 1 supers
+    (0x00D7, 0x00D7),  # multiplication sign
+    (0x00F7, 0x00F7),  # division sign
+    (0x0660, 0x0669),  # Arabic-Indic digits
+    (0x06F0, 0x06F9),  # extended Arabic-Indic digits
+    (0x2000, 0x20CF),  # spaces, dashes, super/subscripts, currency
+    (0x2190, 0x23FF),  # arrows, mathematical operators (U+2212 MINUS)
+    (0xFE50, 0xFE6F),  # small form variants (U+FE63 small hyphen-minus)
+    (0xFF00, 0xFF20),  # fullwidth punctuation and digits (U+FF0D, U+FF04)
+    (0xFF3B, 0xFF40),
+    (0xFF5B, 0xFF65),
+    (0xFFE0, 0xFFEE),  # fullwidth currency
+)
+# Minus and dash forms OCR returns for a sign.
+_SIGN_CHARS = frozenset(
+    "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe63\uff0d"
+)
+_CURRENCY_CHARS = frozenset(
+    "$\u00a2\u00a3\u00a4\u00a5\uff04\uffe0\uffe1\uffe5\uffe6"
+    + "".join(chr(c) for c in range(0x20A0, 0x20D0))
+)
+# Digits outside ASCII, superscripts and subscripts included.
+_NON_ASCII_DIGIT_RANGES = (
+    (0x00B2, 0x00B3),
+    (0x00B9, 0x00B9),
+    (0x0660, 0x0669),
+    (0x06F0, 0x06F9),
+    (0x2070, 0x2079),
+    (0x2080, 0x2089),
+    (0xFF10, 0xFF19),
+)
+# Vision's letter-for-digit confusions in a price (see blocks).
+_PRICE_GLYPHS = frozenset("OoZz")
+
+
+def _is_name_char(ch: str) -> bool:
+    """Whether a character can be part of a product name."""
+    code = ord(ch)
+    if code < 128:
+        return "A" <= ch <= "Z" or "a" <= ch <= "z"
+    return not any(lo <= code <= hi for lo, hi in _NON_LETTER_RANGES)
+
+
+def _is_price_like_token(token: str) -> bool:
+    """A token with no name content beyond the O/Z digit confusions.
+
+    Signs, currency symbols, digits in any script and punctuation: the
+    material a price or its prefix is made of. Never a name anchor.
+    """
+    return all(ch in _PRICE_GLYPHS or not _is_name_char(ch) for ch in token)
+
+
+def _is_sign_token(token: str) -> bool:
+    return bool(token) and all(ch in _SIGN_CHARS for ch in token)
+
+
+def _is_monetary_prefix_token(token: str) -> bool:
+    """Whether a token could be the sign or the dollars of a price.
+
+    A sign on its own, or -- once signs and currency symbols come off --
+    something that starts with a digit (any script) or an O/Z glyph:
+    "5", "-5", "\u22125", "$5", "5.", "Z", "1O". A token that starts with
+    the separator (".05") cannot be dollars and is not one.
+    """
+    if not token or not _is_price_like_token(token):
+        return False
+    core = token
+    while core and (core[0] in _SIGN_CHARS or core[0] in _CURRENCY_CHARS):
+        core = core[1:]
+    while core and (core[-1] in _SIGN_CHARS or core[-1] in _CURRENCY_CHARS):
+        core = core[:-1]
+    if not core:
+        return any(ch in _SIGN_CHARS for ch in token)
+    first = core[0]
+    return (
+        "0" <= first <= "9"
+        or first in _PRICE_GLYPHS
+        or any(lo <= ord(first) <= hi for lo, hi in _NON_ASCII_DIGIT_RANGES)
+    )
+
+
 def _token_names_a_product(token: str) -> bool:
     """Whether one ASCII-uppercased token is product-name content.
 
@@ -1187,20 +1277,21 @@ def _token_names_a_product(token: str) -> bool:
     count: it strips digits and wants three letters, so ``7UP``, ``V8``,
     ``M&M`` and ``WD-40`` all read as "no name". Here ANY token that
     carries a letter and is not unit/promo vocabulary or a flagged
-    amount names something. A non-ASCII character counts as a letter, so
-    a name in another script is never mistaken for noise.
+    amount names something. A non-ASCII LETTER counts (``_is_name_char``),
+    so a name in another script is never mistaken for noise, while a
+    token of signs, currency symbols and digits never is a name.
     """
-    if not any("A" <= ch <= "Z" or ord(ch) > 127 for ch in token):
-        return False  # amounts, counts, punctuation
+    if not any(_is_name_char(ch) for ch in token):
+        return False  # amounts, counts, punctuation, symbols
     if _MULTI_BUY_FLAGGED_AMOUNT_RE.fullmatch(token):
         return False
     start, end = 0, len(token)
     while start < end and not (
-        _is_ascii_alnum(token[start]) or ord(token[start]) > 127
+        _is_ascii_alnum(token[start]) or _is_name_char(token[start])
     ):
         start += 1
     while end > start and not (
-        _is_ascii_alnum(token[end - 1]) or ord(token[end - 1]) > 127
+        _is_ascii_alnum(token[end - 1]) or _is_name_char(token[end - 1])
     ):
         end -= 1
     return token[start:end] not in MULTI_BUY_NOISE_WORDS

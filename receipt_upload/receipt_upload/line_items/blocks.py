@@ -336,9 +336,15 @@ def _join_price_fragment_pair(left: str, right: str) -> str | None:
     gate in ``extract_items`` must reject that unless the printed total
     then matches exactly.
     """
-    if re.fullmatch(r"\$?\d{1,4}[.,]", left) and re.fullmatch(r"\d{2}", right):
+    # ASCII digit classes: ``\d`` also matches fullwidth / Arabic-Indic
+    # digits, which the amount parser then deletes.
+    if re.fullmatch(r"\$?[0-9]{1,4}[.,]", left) and re.fullmatch(
+        r"[0-9]{2}", right
+    ):
         return left.replace(",", ".") + right
-    if re.fullmatch(r"\$?\d{1,4}", left) and re.fullmatch(r"\.\d{2}", right):
+    if re.fullmatch(r"\$?[0-9]{1,4}", left) and re.fullmatch(
+        r"\.[0-9]{2}", right
+    ):
         return left + right
     return None
 
@@ -415,15 +421,6 @@ _LONE_SEP_RE = re.compile(r"(\$?)[.,]")
 _GLYPH_DIGITS = str.maketrans("OoZz", "0022")
 _GLYPH_LEFT_RE = re.compile(r"(\$?)([0-9OoZz]{0,2})[.,]")
 _GLYPH_RIGHT_RE = re.compile(rf"([0-9OoZz]{{2}})({_FLAG})")
-_GLYPH_ONLY_RE = re.compile(r"[-$0-9OoZz.,]+")
-_MINUS = "-\u2212\u2013\u2014"
-# A token that could be the dollars or the sign of a price whose cents
-# follow: a (signed) bare integer, a glyph-confused one ("Z", "1O"), or a
-# minus on its own.
-_MONETARY_PREFIX_RE = re.compile(
-    rf"[{_MINUS}$]*[0-9OoZz]{{1,4}}[.,]?[{_MINUS}]?|[{_MINUS}]+"
-)
-_SIGN_TOKEN_RE = re.compile(rf"[{_MINUS}]+")
 
 
 def _join_new_shape(
@@ -454,7 +451,7 @@ def _join_new_shape(
 
 
 def _row_context_allows_price(
-    row: list[dict], start: int, col_x: float | None, is_restore: bool
+    row: list[dict], start: int, col_x: float | None, supplies_dollars: bool
 ) -> bool:
     """Whether the tokens around a repaired price leave it a line price.
 
@@ -463,21 +460,30 @@ def _row_context_allows_price(
 
     * follow a product name, by the annotation-aware test the promo
       guard uses (``7UP``, ``WD-40`` and non-Latin names count; unit
-      words and bare glyph tokens do not);
+      words do not). Price-like tokens -- signs, currency symbols,
+      digits in any script, O/Z glyphs -- are stepped over BEFORE the
+      anchor is chosen, so a U+2212 "-5" cannot pose as the name and
+      hide itself from the checks below;
     * sit in the zone's price column when the zone has one. A stacked
       layout prints "BOLT ZINC .25" over its real 5.00: the .25 ends a
       named band and is still not a price;
     * not follow a sign token ("RETURNED GUM - .99" is a negative amount
       this cannot represent);
-    * for a restored leading-dot token only: have nothing between the
-      name and the dot that could be its dollars -- a bare integer at any
-      distance ("TOMATOES 5 .99", "-5 .99T") or a glyph-confused one
-      ("BLOOM Z .50F"). Failing to qualify for a join is not evidence
-      that the cents are a whole price.
+    * when the repair SUPPLIES the dollars -- a restored leading-dot
+      token, a separator-only join ("." + "99T"), the free-row pass --
+      have nothing between the name and the price that could be those
+      dollars: a bare integer at any distance ("TOMATOES 5 .99",
+      "TOMATOES 5 . 99T", "-5 .99T") or a glyph-confused one ("BLOOM Z
+      .50F"). Failing to qualify for a join is not evidence that the
+      cents are a whole price. A join that carries its own dollars
+      ("2." + "50F") is exempt: "1ZZ 2. 50F" is a size and a price.
     """
     from receipt_upload.line_items.geometry import (
         PRICE_COLUMN_X_TOL,
         _ascii_upper,
+        _is_monetary_prefix_token,
+        _is_price_like_token,
+        _is_sign_token,
         _token_names_a_product,
     )
 
@@ -488,7 +494,7 @@ def _row_context_allows_price(
     name_at = None
     for i in range(start - 1, -1, -1):
         token = row[i]["text"]
-        if _GLYPH_ONLY_RE.fullmatch(token):
+        if _is_price_like_token(token):
             continue
         if _token_names_a_product(_ascii_upper(token)):
             name_at = i
@@ -496,9 +502,9 @@ def _row_context_allows_price(
     if name_at is None:
         return False
     between = [w["text"] for w in row[name_at + 1 : start]]
-    if any(_SIGN_TOKEN_RE.fullmatch(t) for t in between):
+    if any(_is_sign_token(t) for t in between):
         return False
-    if is_restore and any(_MONETARY_PREFIX_RE.fullmatch(t) for t in between):
+    if supplies_dollars and any(_is_monetary_prefix_token(t) for t in between):
         return False
     return True
 
@@ -531,7 +537,10 @@ def repair_priceless_band(
     and are only read at the END of the band (separately tokenized flags
     may follow: "." "88" "T").
     """
-    from receipt_upload.line_items.geometry import DISCOUNT_WORD_RE
+    from receipt_upload.line_items.geometry import (
+        DISCOUNT_WORD_RE,
+        _is_sign_token,
+    )
 
     row = sorted(band, key=lambda w: w["x"])
     if DISCOUNT_WORD_RE.search(" ".join(w["text"] for w in row).upper()):
@@ -540,27 +549,27 @@ def repair_priceless_band(
     while end > 0 and _FLAG_TOKEN_RE.fullmatch(row[end - 1]["text"]):
         end -= 1
 
-    def accept(text: str, start: int, last: int, new_shape: bool) -> bool:
-        value = parse_receipt_amount(_FLAG_TOKEN_RE.sub("", text.upper()))
-        if value is None:
+    def accept(
+        text: str, start: int, last: int, new_shape: bool, supplies: bool
+    ) -> bool:
+        # Every repaired text is "$?D*.DD" plus an optional flag, so the
+        # ASCII digits and the dot are the whole value.
+        value = float("".join(ch for ch in text if ch in "0123456789."))
+        if start > 0 and _is_sign_token(row[start - 1]["text"]):
             return False
-        if start > 0 and _SIGN_TOKEN_RE.fullmatch(row[start - 1]["text"]):
-            return False
-        is_zero = abs(value) < 0.005
+        is_zero = value < 0.005
         if is_zero != zero_only:
             return False
         if is_zero:
-            flagged = (
-                text[-1:].upper() in "TFNOABX" and not text[-1:].isdigit()
+            fused = text[-1] in "TFNOABX"
+            split = last + 1 < len(row) and bool(
+                _FLAG_TOKEN_RE.fullmatch(row[last + 1]["text"])
             )
-            if not flagged and not (
-                last + 1 < len(row)
-                and _FLAG_TOKEN_RE.fullmatch(row[last + 1]["text"])
-            ):
+            if not (fused or split):
                 return False
         if new_shape or is_zero:
             return _row_context_allows_price(
-                row, start, col_x, is_restore=start == last
+                row, start, col_x, supplies_dollars=supplies or is_zero
             )
         return True
 
@@ -580,14 +589,18 @@ def repair_priceless_band(
                 w["text"], nxt, level, at_band_end=i + 2 == end
             )
             if joined is not None and accept(
-                joined, i, i + 1, new_shape=legacy is None
+                joined,
+                i,
+                i + 1,
+                new_shape=legacy is None,
+                supplies=_LONE_SEP_RE.fullmatch(w["text"]) is not None,
             ):
                 text, span = joined, 2
         if text is None and level >= 1 and i == end - 1:
             m = _LEADING_DOT_RE.fullmatch(w["text"])
             if m:
                 restored = f"{m.group(1)}0.{m.group(2)}{m.group(3)}"
-                if accept(restored, i, i, new_shape=True):
+                if accept(restored, i, i, new_shape=True, supplies=True):
                     text = restored
         if text is None:
             out.append(w)

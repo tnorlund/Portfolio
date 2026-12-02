@@ -117,9 +117,11 @@ SHORT_NAME_PRODUCT_ROWS = [
 # guard bands, so the verdicts below are also what Swift must return.
 UNICODE_ROWS = [
     ("2.99 EACH 2 OR MORE\u0301 @ 2.50", False),  # combining accent
-    ("2.99 EACH 2 OR MORE\u00b2 @ 2.50", False),  # superscript two
+    # A superscript and an NBSP are symbols, not name content, so what is
+    # left beside the deal expression names nothing: still an annotation.
+    ("2.99 EACH 2 OR MORE\u00b2 @ 2.50", True),
+    ("2.99 EACH\u00a02 OR MORE @ 2.50", True),
     ("2.99 EACH\x1c2\x1dOR\x1eMORE @ 2.50", False),  # info separators
-    ("2.99 EACH\u00a02 OR MORE @ 2.50", False),  # NBSP is not a space
     ("\u212aG 2 OR MORE @ 2.50", False),  # KELVIN SIGN + G is not "KG"
     ("2.99 EACH \uff12 OR MORE @ 2.50", False),  # fullwidth digit
     ("KG 2 OR MORE @ 2.50", True),  # ... while the ASCII unit is noise
