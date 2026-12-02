@@ -267,12 +267,15 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
 
         client = receipt_dynamo.DynamoClient(table_name=table_name)
         s3_client = boto3.client("s3")
-        # Only a merge that has not started is refused: one already
-        # recorded has (or will have) deleted its sources' overrides, and
-        # must be allowed to finish its cleanup.
+        # A merge whose output is durable (READY) or done (COMPLETED) is
+        # in or past its cleanup and must be allowed to finish: its
+        # sources' overrides go with the sources. One still PREPARING has
+        # deleted nothing, so a fact stated on a source since it failed
+        # is checked again on the retry.
+        prior = client.get_receipt_merge(image_id, receipt_ids)
         stated = (
             {}
-            if client.get_receipt_merge(image_id, receipt_ids)
+            if prior is not None and prior.status in ("READY", "COMPLETED")
             else _owner_stated_facts(client, image_id, receipt_ids)
         )
         if stated:

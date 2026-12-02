@@ -1050,3 +1050,34 @@ def test_merge_proceeds_once_the_facts_are_retracted(merge_env):
         expected_revision=1,
     )
     assert merge.handler(EVENT, None)["status"] == "success"
+
+
+def test_a_fact_stated_after_a_failed_merge_stops_its_retry(merge_env):
+    """A merge that failed while PREPARING has deleted nothing, so a
+    fact stated on a source before the retry must still refuse it."""
+    from receipt_dynamo.entities.receipt_fact_override import (
+        ReceiptFactOverride,
+    )
+
+    env = merge_env
+    env.native.return_value = {"failed": 1}
+    assert merge.handler(EVENT, None)["status"] == "error"
+    journal = env.db.get_receipt_merge(IMAGE_ID, EVENT["receipt_ids"])
+    assert journal is not None and journal.status == "PREPARING"
+
+    env.db.add_receipt_fact_override(
+        ReceiptFactOverride(
+            image_id=IMAGE_ID,
+            receipt_id=1,
+            line_items=[{"name": "WIDGET", "price": "3.00", "line_ids": [1]}],
+            line_items_reference="read off the receipt photo",
+        )
+    )
+    env.native.return_value = {"failed": 0}
+
+    retry = merge.handler(EVENT, None)
+
+    assert retry["status"] == "error"
+    assert retry["owner_stated_facts"] == {"1": ["line_items"]}
+    assert env.db.get_receipt_fact_override(IMAGE_ID, 1).line_items
+    assert env.db.get_receipt(IMAGE_ID, 1)

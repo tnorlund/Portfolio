@@ -115,6 +115,12 @@ RESTORABLE_TYPES = {
     "RECEIPT_SECTION",
     "RECEIPT_LINE_ITEM",
     "RECEIPT_SUMMARY",
+    # The owner's stated facts. copy_image_entities mirrors the row (it is
+    # the only record that a receipt's line items are owner-stated), so a
+    # REPLACE restores it from dev; without it here, the first promoted
+    # override would guard every later REPLACE of its image and leave
+    # prod stale on the next correction or retraction.
+    "RECEIPT_FACT_OVERRIDE",
     "RECEIPT_LINE_EMBEDDING",
     "RECEIPT_WORD_EMBEDDING",
     # RECEIPT_LINE_NUTRITION / RECEIPT_NUTRITION_SUMMARY are deliberately

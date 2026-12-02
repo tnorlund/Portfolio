@@ -216,3 +216,19 @@ def test_only_the_mirror_may_write_an_override_to_a_protected_table(tables):
             stored.with_fact("line_items", None, None, revision=5),
             expected_revision=4,
         )
+
+
+def test_a_mirrored_override_never_guards_a_later_replace(tables):
+    """Every type the copier writes must be restorable, or the first
+    promoted override would block every later REPLACE of its image and
+    leave the destination stale on the next correction or retraction."""
+    import reconcile_dev_to_prod
+
+    _source, destination = tables
+    destination.mirror_receipt_fact_override(_override())
+
+    assert "RECEIPT_FACT_OVERRIDE" in reconcile_dev_to_prod.RESTORABLE_TYPES
+    safe, guarded = reconcile_dev_to_prod.guard_replaces(
+        destination.table_name, [IMAGE_ID], max_workers=1
+    )
+    assert safe == [IMAGE_ID] and guarded == []
