@@ -63,6 +63,7 @@ from receipt_upload.line_items.geometry import (
     NON_PRODUCT_NOTE_RE,
     SALE_PRICE_RE,
     WAS_PRICE_RE,
+    is_multi_buy_promo_annotation,
     is_settlement_row,
     is_unit_rate_row,
 )
@@ -363,6 +364,12 @@ def annotate_bands(ocr_receipt: dict, priors: dict) -> list[dict]:
             guard = "non_product_note"
         elif is_unit_rate_row(b["text"], len(b["amounts"])):
             guard = "unit_rate"
+        elif is_multi_buy_promo_annotation(b["text"]):
+            # Reported under the nearest existing reason rather than a
+            # name of its own: the reason strings are a closed union in
+            # portfolio/types/api.ts (LineItemDemoGuard), and the role --
+            # OUTSIDE, not PRICE -- is what has to match the decoder.
+            guard = "non_product_note"
 
         prior = priors.get(b["template"])
         prior_used = (

@@ -94,6 +94,7 @@ from receipt_upload.line_items.geometry import (  # noqa: E402
     NON_PRODUCT_NOTE_RE,
     SALE_PRICE_RE,
     WAS_PRICE_RE,
+    is_multi_buy_promo_annotation,
     band_words,
     parse_band,
 )
@@ -242,6 +243,11 @@ def discover_candidates(
             WAS_PRICE_RE.search(text)
             or SALE_PRICE_RE.search(text)
             or NON_PRODUCT_NOTE_RE.search(text)
+            # "2 OR MORE @ 2.50" parses to a 2.50 price in the column,
+            # so with a 2.50 shortfall it was the nearest candidate; the
+            # decoder then discarded it, validation refused, and the real
+            # 2.50 item one row further away was never proposed.
+            or is_multi_buy_promo_annotation(text)
         ):
             continue
         ref = parsed.get("price_word_id")
