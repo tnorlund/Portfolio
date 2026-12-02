@@ -326,77 +326,24 @@ def decode_blocks(ocr_receipt: dict, priors: dict) -> list[dict]:
     return items
 
 
-# Join tiers for ``merge_price_fragments``. Every tier is trialled by
-# ``extract_items`` under the same cent-exact printed-total gate; the
-# tiers exist so a wider reading can never displace a narrower one that
-# already reconciled.
-PRICE_FRAGMENT_MAX_LEVEL = 2
-# Two cents glyphs plus the taxability flag a register prints after the
-# price: "50F" is the cents of "2.50F" once Vision splits it at the dot.
-_FRAGMENT_FLAG = r"(?:[TFNOAB]X?)?"
-# Vision's letter-for-digit confusions in a price: CVS 896da801 read
-# "2.50F" as "Z."+"50F" and ".00T" as "."+"OOT". Only the two observed
-# pairs -- a wider table is a wider way to coincide with the total.
-_GLYPH_DIGITS = str.maketrans("OoZz", "0022")
-_GLYPH_LEFT_RE = re.compile(r"(\$?)([\dOoZz]{0,2})[.,]")
-_GLYPH_RIGHT_RE = re.compile(rf"([\dOoZz]{{2}})({_FRAGMENT_FLAG})")
-
-
-def _join_price_fragment_pair(
-    left: str, right: str, level: int = 0, at_band_end: bool = False
-) -> str | None:
+def _join_price_fragment_pair(left: str, right: str) -> str | None:
     """Join two OCR tokens into a two-decimal amount, or None.
 
-    Tier 0 shapes: ``5.``+``79`` / ``5,``+``90`` (digits plus a separator,
-    then two cents digits) and ``5``+``.99`` (bare dollars then a
-    leading-dot cents token). ``)`` is not a decimal; ``5``+``1.``+``99``
-    is not a special case -- ``1.``+``99`` may join to 1.99, and the
-    receipt-level gate in ``extract_items`` must reject that unless the
-    printed total then matches exactly.
-
-    Tier 1 adds what a flagged price column shatters into: the cents
-    token may keep its fused taxability flag (``2.``+``50F`` -> 2.50F),
-    and the dollars token may be the separator alone (``.``+``88T`` ->
-    .88T, a sub-dollar price printed without a leading zero). A lone
-    separator is punctuation almost everywhere else on a receipt, so that
-    shape is only read at the END of the band, where the price sits.
-
-    Tier 2 adds the ``O``->``0`` / ``Z``->``2`` glyph repair (``Z.``+
-    ``50F`` -> 2.50F, ``.``+``OOT`` -> .00T). It is a guess about what
-    was printed, so it is the last tier, band-end only, at most two
-    dollars glyphs, and never the unit ``OZ``. Nothing here decides that
-    the guess is right: the caller keeps it only when the printed total
-    then matches to the cent.
+    Shapes: ``5.``+``79`` / ``5,``+``90`` (digits plus a separator, then
+    two cents digits) and ``5``+``.99`` (bare dollars then a leading-dot
+    cents token). ``)`` is not a decimal; ``5``+``1.``+``99`` is not a
+    special case -- ``1.``+``99`` may join to 1.99, and the receipt-level
+    gate in ``extract_items`` must reject that unless the printed total
+    then matches exactly.
     """
     if re.fullmatch(r"\$?\d{1,4}[.,]", left) and re.fullmatch(r"\d{2}", right):
         return left.replace(",", ".") + right
     if re.fullmatch(r"\$?\d{1,4}", left) and re.fullmatch(r"\.\d{2}", right):
         return left + right
-    if level < 1:
-        return None
-    flagged = rf"\d{{2}}{_FRAGMENT_FLAG}"
-    if re.fullmatch(r"\$?\d{1,4}[.,]", left) and re.fullmatch(flagged, right):
-        return left.replace(",", ".") + right
-    if not at_band_end:
-        return None
-    if re.fullmatch(r"\$?[.,]", left) and re.fullmatch(flagged, right):
-        return left.replace(",", ".") + right
-    if level < 2:
-        return None
-    lm = _GLYPH_LEFT_RE.fullmatch(left)
-    rm = _GLYPH_RIGHT_RE.fullmatch(right)
-    if not lm or not rm:
-        return None
-    dollars, cents = lm.group(2), rm.group(1)
-    if dollars.upper() == "OZ" or cents.upper() == "OZ":
-        return None
-    return (
-        f"{lm.group(1)}{dollars.translate(_GLYPH_DIGITS)}."
-        f"{cents.translate(_GLYPH_DIGITS)}{rm.group(2)}"
-    )
+    return None
 
 
-def merge_price_fragments(words: list[dict], level: int = 0) -> list[dict]:
+def merge_price_fragments(words: list[dict]) -> list[dict]:
     """Concatenate OCR-shattered price fragments within a band.
 
     Vision splits some prices into adjacent tokens -- "1." + "99" for 1.99
@@ -408,17 +355,10 @@ def merge_price_fragments(words: list[dict], level: int = 0) -> list[dict]:
     alone: no geometry can recover a digit OCR never produced -- that
     class is the re-OCR trigger's job.
 
-    ``level`` widens the shapes (see ``_join_price_fragment_pair``):
-    1 reads a fused tax flag and a separator-only dollars token, 2 also
-    repairs ``O``/``Z`` read for ``0``/``2``. The default is the original
-    pure join.
-
     Ungated use in ``_zone_bands`` is forbidden: Costco ``5,``+``90``
     becomes a plausible 5.90 against truth 5.99. ``extract_items`` trials
     this merge and keeps it only on an exact printed-total match.
     """
-    from receipt_upload.line_items.geometry import PRICE_FRAGMENT_X_GAP
-
     if len(words) < 2:
         return words
     ws = sorted(words, key=lambda w: w["x"])
@@ -430,13 +370,8 @@ def merge_price_fragments(words: list[dict], level: int = 0) -> list[dict]:
             nxt = ws[i + 1]
             gap = nxt["x"] - w["x"]
             joined = (
-                _join_price_fragment_pair(
-                    w["text"],
-                    nxt["text"],
-                    level=level,
-                    at_band_end=i + 2 == len(ws),
-                )
-                if 0 <= gap < PRICE_FRAGMENT_X_GAP
+                _join_price_fragment_pair(w["text"], nxt["text"])
+                if 0 <= gap < 0.08
                 else None
             )
             if joined is not None:
@@ -448,6 +383,222 @@ def merge_price_fragments(words: list[dict], level: int = 0) -> list[dict]:
         out.append(w)
         i += 1
     return out
+
+
+# --- Gated price repair ----------------------------------------------------
+# Everything below rewrites OCR text into a price, which is a guess. None
+# of it runs in ``_zone_bands``; ``extract_items`` trials it tier by tier
+# and keeps a tier only when the decode then equals the printed total to
+# the cent AND every repaired word is the price of a counted item.
+#
+#   tier 0  the original pure join (``merge_price_fragments`` shapes)
+#   tier 1  + a price printed with no leading zero: ".88T" -> "0.88T"
+#   tier 2  + shattered flagged prices: "2."+"50F", "."+"88T"
+#   tier 3  + the O->0 / Z->2 glyph repair: "Z."+"50F"
+#
+# CVS image 896da801 is the motivating receipt for tiers 1-3: it prints
+# ".88T" / ".00T", and Vision shattered every price on the photograph.
+PRICE_FRAGMENT_MAX_LEVEL = 3
+PRICE_FRAGMENT_X_GAP = 0.08
+# ASCII digits only. ``\d`` also matches fullwidth and Arabic-Indic
+# digits, which the amount parser then deletes: ".８８T" restored to
+# "0.８８T" parsed as 0.00.
+_FLAG = r"(?:[TFNOAB]X?)?"
+_FLAG_TOKEN_RE = re.compile(r"[TFNOAB]X?")
+_LEADING_DOT_RE = re.compile(rf"(\$?)\.([0-9]{{2}})({_FLAG})")
+_FLAGGED_CENTS_RE = re.compile(rf"[0-9]{{2}}{_FLAG}")
+_DOLLARS_SEP_RE = re.compile(r"\$?[0-9]{1,4}[.,]")
+_LONE_SEP_RE = re.compile(r"(\$?)[.,]")
+# Vision's letter-for-digit confusions in a price: 896da801 read "2.50F"
+# as "Z."+"50F" and ".00T" as "."+"OOT". Only the two observed pairs -- a
+# wider table is a wider way to coincide with the total.
+_GLYPH_DIGITS = str.maketrans("OoZz", "0022")
+_GLYPH_LEFT_RE = re.compile(r"(\$?)([0-9OoZz]{0,2})[.,]")
+_GLYPH_RIGHT_RE = re.compile(rf"([0-9OoZz]{{2}})({_FLAG})")
+_GLYPH_ONLY_RE = re.compile(r"[-$0-9OoZz.,]+")
+_MINUS = "-\u2212\u2013\u2014"
+# A token that could be the dollars or the sign of a price whose cents
+# follow: a (signed) bare integer, a glyph-confused one ("Z", "1O"), or a
+# minus on its own.
+_MONETARY_PREFIX_RE = re.compile(
+    rf"[{_MINUS}$]*[0-9OoZz]{{1,4}}[.,]?[{_MINUS}]?|[{_MINUS}]+"
+)
+_SIGN_TOKEN_RE = re.compile(rf"[{_MINUS}]+")
+
+
+def _join_new_shape(
+    left: str, right: str, level: int, at_band_end: bool
+) -> str | None:
+    """Tier 2 / tier 3 joins, band end only. See the tier table above."""
+    if level < 2 or not at_band_end:
+        return None
+    if _DOLLARS_SEP_RE.fullmatch(left) and _FLAGGED_CENTS_RE.fullmatch(right):
+        return left.replace(",", ".") + right
+    lone = _LONE_SEP_RE.fullmatch(left)
+    if lone and _FLAGGED_CENTS_RE.fullmatch(right):
+        # the zero is written here so no other reader needs a rule for it
+        return f"{lone.group(1)}0.{right}"
+    if level < 3:
+        return None
+    lm = _GLYPH_LEFT_RE.fullmatch(left)
+    rm = _GLYPH_RIGHT_RE.fullmatch(right)
+    if not lm or not rm:
+        return None
+    dollars, cents = lm.group(2), rm.group(1)
+    if dollars.upper() == "OZ" or cents.upper() == "OZ":
+        return None  # a unit, not digits
+    return (
+        f"{lm.group(1)}{dollars.translate(_GLYPH_DIGITS) or '0'}."
+        f"{cents.translate(_GLYPH_DIGITS)}{rm.group(2)}"
+    )
+
+
+def _row_context_allows_price(
+    row: list[dict], start: int, col_x: float | None, is_restore: bool
+) -> bool:
+    """Whether the tokens around a repaired price leave it a line price.
+
+    ``row`` is the band x-sorted and ``start`` the index of the first
+    price token. The repaired price must:
+
+    * follow a product name, by the annotation-aware test the promo
+      guard uses (``7UP``, ``WD-40`` and non-Latin names count; unit
+      words and bare glyph tokens do not);
+    * sit in the zone's price column when the zone has one. A stacked
+      layout prints "BOLT ZINC .25" over its real 5.00: the .25 ends a
+      named band and is still not a price;
+    * not follow a sign token ("RETURNED GUM - .99" is a negative amount
+      this cannot represent);
+    * for a restored leading-dot token only: have nothing between the
+      name and the dot that could be its dollars -- a bare integer at any
+      distance ("TOMATOES 5 .99", "-5 .99T") or a glyph-confused one
+      ("BLOOM Z .50F"). Failing to qualify for a join is not evidence
+      that the cents are a whole price.
+    """
+    from receipt_upload.line_items.geometry import (
+        PRICE_COLUMN_X_TOL,
+        _ascii_upper,
+        _token_names_a_product,
+    )
+
+    if col_x is not None and abs(row[start]["x"] - col_x) >= (
+        PRICE_COLUMN_X_TOL
+    ):
+        return False
+    name_at = None
+    for i in range(start - 1, -1, -1):
+        token = row[i]["text"]
+        if _GLYPH_ONLY_RE.fullmatch(token):
+            continue
+        if _token_names_a_product(_ascii_upper(token)):
+            name_at = i
+            break
+    if name_at is None:
+        return False
+    between = [w["text"] for w in row[name_at + 1 : start]]
+    if any(_SIGN_TOKEN_RE.fullmatch(t) for t in between):
+        return False
+    if is_restore and any(_MONETARY_PREFIX_RE.fullmatch(t) for t in between):
+        return False
+    return True
+
+
+def repair_priceless_band(
+    band: list[dict],
+    level: int,
+    col_x: float | None = None,
+    zero_only: bool = False,
+) -> tuple[list[dict], set[tuple[int, int]]]:
+    """Trial-repair one band that has no line price.
+
+    Returns the band's words (x-sorted, repaired words copied with new
+    text) and the ``(line_id, word_id)`` keys of the repaired words, so
+    the caller can check each repair became a counted item's price.
+
+    Applied to every tier, original join included:
+
+    * a discount row is never repaired -- "COUPON Z. 50F" would come
+      back as a POSITIVE 2.50 discount, which the reconciliation leaves
+      out of the sum it accepts;
+    * a join directly after a sign token is refused;
+    * a repair worth 0.00 is not made. The printed total cannot prove a
+      free row, so those are handled separately (``zero_only``), after
+      the receipt reconciles, and only with independent evidence: a
+      taxability flag on the price, a product name, and the price
+      column. "NET WEIGHT . OO" has no flag and stays unread.
+
+    Tier 1-3 repairs additionally need ``_row_context_allows_price``,
+    and are only read at the END of the band (separately tokenized flags
+    may follow: "." "88" "T").
+    """
+    from receipt_upload.line_items.geometry import DISCOUNT_WORD_RE
+
+    row = sorted(band, key=lambda w: w["x"])
+    if DISCOUNT_WORD_RE.search(" ".join(w["text"] for w in row).upper()):
+        return row, set()
+    end = len(row)
+    while end > 0 and _FLAG_TOKEN_RE.fullmatch(row[end - 1]["text"]):
+        end -= 1
+
+    def accept(text: str, start: int, last: int, new_shape: bool) -> bool:
+        value = parse_receipt_amount(_FLAG_TOKEN_RE.sub("", text.upper()))
+        if value is None:
+            return False
+        if start > 0 and _SIGN_TOKEN_RE.fullmatch(row[start - 1]["text"]):
+            return False
+        is_zero = abs(value) < 0.005
+        if is_zero != zero_only:
+            return False
+        if is_zero:
+            flagged = (
+                text[-1:].upper() in "TFNOABX" and not text[-1:].isdigit()
+            )
+            if not flagged and not (
+                last + 1 < len(row)
+                and _FLAG_TOKEN_RE.fullmatch(row[last + 1]["text"])
+            ):
+                return False
+        if new_shape or is_zero:
+            return _row_context_allows_price(
+                row, start, col_x, is_restore=start == last
+            )
+        return True
+
+    out: list[dict] = []
+    repaired: set[tuple[int, int]] = set()
+    i = 0
+    while i < len(row):
+        w = row[i]
+        text: str | None = None
+        span = 1
+        if i + 1 < len(row) and 0 <= row[i + 1]["x"] - w["x"] < (
+            PRICE_FRAGMENT_X_GAP
+        ):
+            nxt = row[i + 1]["text"]
+            legacy = _join_price_fragment_pair(w["text"], nxt)
+            joined = legacy or _join_new_shape(
+                w["text"], nxt, level, at_band_end=i + 2 == end
+            )
+            if joined is not None and accept(
+                joined, i, i + 1, new_shape=legacy is None
+            ):
+                text, span = joined, 2
+        if text is None and level >= 1 and i == end - 1:
+            m = _LEADING_DOT_RE.fullmatch(w["text"])
+            if m:
+                restored = f"{m.group(1)}0.{m.group(2)}{m.group(3)}"
+                if accept(restored, i, i, new_shape=True):
+                    text = restored
+        if text is None:
+            out.append(w)
+            i += 1
+            continue
+        fixed = dict(w)
+        fixed["text"] = text
+        out.append(fixed)
+        repaired.add((w["line_id"], w["word_id"]))
+        i += span
+    return out, repaired
 
 
 def should_reocr_items_zone(
@@ -484,19 +635,10 @@ def _zone_bands(ocr_receipt: dict) -> list[dict]:
     ``band_words`` also splits a glued two-row band (two right-column
     prices at distinct y) so each product reaches ``parse_band`` alone.
     """
-    from receipt_upload.line_items.geometry import (
-        band_words,
-        restore_leading_dot_amounts,
-    )
+    from receipt_upload.line_items.geometry import band_words
 
     zone = set(ocr_receipt["items_line_ids"])
-    # A price printed without its leading zero (CVS ".88T") is restored
-    # here, once, before banding -- not in the amount gate, because the
-    # same token is the cents of a shattered "5"+".99" and only the row
-    # can tell the two apart.
-    words = restore_leading_dot_amounts(
-        [w for w in ocr_receipt["words"] if w["line_id"] in zone]
-    )
+    words = [w for w in ocr_receipt["words"] if w["line_id"] in zone]
     out = []
     for band in band_words(words):
         # merge_price_fragments is deliberately NOT applied here: run

@@ -224,20 +224,6 @@ enum LineItemRegex {
     /// merge_price_fragments: "5" + ".99"
     static let fragmentBareLeft = Rx("\\$?\\d{1,4}")
     static let fragmentDotCents = Rx("\\.\\d{2}")
-    /// merge_price_fragments tier 1: cents that kept their fused tax flag
-    /// ("50F"), and a dollars token that is the separator alone (".").
-    static let fragmentFlaggedRight = Rx("\\d{2}(?:[TFNOAB]X?)?")
-    static let fragmentLoneSeparator = Rx("\\$?[.,]")
-    /// merge_price_fragments tier 2 (_GLYPH_LEFT_RE / _GLYPH_RIGHT_RE):
-    /// `O`/`Z` read for `0`/`2` ("Z." + "50F", "." + "OOT").
-    static let fragmentGlyphLeft = Rx("(\\$?)([\\dOoZz]{0,2})[.,]")
-    static let fragmentGlyphRight = Rx("([\\dOoZz]{2})((?:[TFNOAB]X?)?)")
-    /// LEADING_DOT_AMOUNT_RE: a price printed with no leading digit (CVS
-    /// ".88T" / ".00T", image 896da801). The whole token is an optional
-    /// "$"/"-", a dot, exactly two digits and an optional tax flag.
-    static let leadingDotAmount = Rx(
-        "^(\\$?-?)\\.(\\d{2})(\\s*(?:[TFNOAB]X?)?)$"
-    )
     /// PER_UNIT_RATE_RE
     static let perUnitRate = Rx(
         "\\bPER\\s+(?:OZ|LB|LBS|KG|G|GAL|EA|EACH|CT|PK|ITEM|UNIT)\\b",
@@ -664,74 +650,6 @@ let priceColumnXTol = 0.15
 /// `PRICE_COLUMN_Y_SEP`.
 let priceColumnYSep = 0.25
 
-/// PRICE_FRAGMENT_X_GAP: the x-gap `mergePriceFragments` joins across.
-let priceFragmentXGap = 0.08
-/// PRICE_FRAGMENT_MAX_LEVEL: widest `mergePriceFragments` join tier.
-public let priceFragmentMaxLevel = 2
-
-/// Port of `geometry.restore_leading_dot_amounts`: give leading-dot
-/// prices their zero (".88T" -> "0.88T") before banding. A token is
-/// restored only when its band has no other line price and is not a
-/// discount row, it ends its band (a tax flag may follow), the rest
-/// of the band names something (Home Depot ccfbeaca's bare ".14" is the
-/// tail of a clipped figure, not an item), and the token directly to its
-/// left is not a bare integer within the fragment-join gap ("5" + ".99"
-/// is a shattered 5.99, recovered by `mergePriceFragments` under the
-/// printed-total gate, never read as 0.99).
-func restoreLeadingDotAmounts(_ words: [ZoneWord]) -> [ZoneWord] {
-    func restored(_ w: ZoneWord) -> String? {
-        guard
-            let m = LineItemRegex.leadingDotAmount.fullMatch(pyStrip(w.text))
-        else { return nil }
-        return (m.group(1) ?? "") + "0." + (m.group(2) ?? "")
-            + (m.group(3) ?? "")
-    }
-    if !words.contains(where: { restored($0) != nil }) { return words }
-    struct Key: Hashable {
-        let lineId: Int
-        let wordId: Int
-    }
-    var restore: [Key: String] = [:]
-    for band in bandWords(words) {
-        let row = band.stableSorted { $0.x < $1.x }
-        // A band that already carries a line price (Dollar Tree "1.25
-        // .25T") or is a discount row ("YOU SAVED .00") is left alone.
-        if row.contains(where: isLinePriceWord)
-            || discountWordRegex.hasMatch(
-                row.map(\.text).joined(separator: " ").uppercased()
-            )
-        {
-            continue
-        }
-        for (i, w) in row.enumerated() {
-            guard let text = restored(w) else { continue }
-            if row[(i + 1)...].contains(where: {
-                LineItemRegex.taxFlagWord.fullMatch(pyStrip($0.text)) == nil
-            }) {
-                continue
-            }
-            let name = row[..<i].map(\.text).joined(separator: " ")
-            if !nameIsReal(name) { continue }
-            // nameIsReal guarantees i >= 1.
-            let left = row[i - 1]
-            if LineItemRegex.fragmentBareLeft.fullMatch(pyStrip(left.text))
-                != nil, w.x - left.x < priceFragmentXGap
-            {
-                continue
-            }
-            restore[Key(lineId: w.lineId, wordId: w.wordId)] = text
-        }
-    }
-    return words.map { w in
-        guard let text = restore[Key(lineId: w.lineId, wordId: w.wordId)]
-        else { return w }
-        return ZoneWord(
-            lineId: w.lineId, wordId: w.wordId, text: text,
-            x: w.x, yMid: w.yMid, h: w.h
-        )
-    }
-}
-
 /// Port of `geometry.is_line_price_word`.
 func isLinePriceWord(_ word: ZoneWord) -> Bool {
     if lineAmounts([word]).isEmpty { return false }
@@ -1150,11 +1068,7 @@ struct ZoneBand {
 /// `bandWords` already splits glued two-row bands so each product
 /// reaches `parseBand` alone.
 func zoneBands(words: [ZoneWord], zoneLineIds: Set<Int>) -> [ZoneBand] {
-    // A price printed without its leading zero (CVS ".88T") is restored
-    // here, once, before banding; see `restoreLeadingDotAmounts`.
-    let zoneWords = restoreLeadingDotAmounts(
-        words.filter { zoneLineIds.contains($0.lineId) }
-    )
+    let zoneWords = words.filter { zoneLineIds.contains($0.lineId) }
     var out: [ZoneBand] = []
     for band in bandWords(zoneWords) {
         let text = band.map(\.text).joined(separator: " ")
@@ -1588,66 +1502,9 @@ public func shouldReocrItemsZone(
     return diff > max(1.0, subtotal * 0.10)
 }
 
-/// Port of `blocks._join_price_fragment_pair`. Tier 0: "5." + "79",
-/// "5," + "90", "5" + ".99". Tier 1: the cents token may keep its fused
-/// tax flag ("2." + "50F"), and at the END of the band the dollars token
-/// may be the separator alone ("." + "88T"). Tier 2, band end only: the
-/// `O`->`0` / `Z`->`2` glyph repair ("Z." + "50F", "." + "OOT"), at most
-/// two dollars glyphs and never the unit `OZ`. Callers keep a join only
-/// when the printed total then matches to the cent.
-func joinPriceFragmentPair(
-    _ left: String, _ right: String, level: Int = 0, atBandEnd: Bool = false
-) -> String? {
-    func dotted(_ s: String) -> String {
-        s.replacingOccurrences(of: ",", with: ".")
-    }
-    func digits(_ s: String) -> String {
-        String(
-            s.map { c -> Character in
-                switch c {
-                case "O", "o": return "0"
-                case "Z", "z": return "2"
-                default: return c
-                }
-            }
-        )
-    }
-    let leftSep = LineItemRegex.fragmentLeft.fullMatch(left) != nil
-    if leftSep, LineItemRegex.fragmentRight.fullMatch(right) != nil {
-        return dotted(left) + right
-    }
-    if LineItemRegex.fragmentBareLeft.fullMatch(left) != nil,
-        LineItemRegex.fragmentDotCents.fullMatch(right) != nil
-    {
-        return left + right
-    }
-    if level < 1 { return nil }
-    let flagged = LineItemRegex.fragmentFlaggedRight.fullMatch(right) != nil
-    if leftSep, flagged { return dotted(left) + right }
-    if !atBandEnd { return nil }
-    if LineItemRegex.fragmentLoneSeparator.fullMatch(left) != nil, flagged {
-        return dotted(left) + right
-    }
-    if level < 2 { return nil }
-    guard let lm = LineItemRegex.fragmentGlyphLeft.fullMatch(left),
-        let rm = LineItemRegex.fragmentGlyphRight.fullMatch(right)
-    else { return nil }
-    let dollars = lm.group(2) ?? ""
-    let cents = rm.group(1) ?? ""
-    if dollars.uppercased() == "OZ" || cents.uppercased() == "OZ" {
-        return nil
-    }
-    return (lm.group(1) ?? "") + digits(dollars) + "." + digits(cents)
-        + (rm.group(2) ?? "")
-}
-
 /// Port of `blocks.merge_price_fragments`: concatenate OCR-shattered price
 /// fragments within a band ("1." + "99" -> "1.99", "5," + "90" -> "5.90").
-/// `level` widens the shapes (see `joinPriceFragmentPair`); the default is
-/// the original pure join.
-public func mergePriceFragments(_ words: [ZoneWord], level: Int = 0)
-    -> [ZoneWord]
-{
+public func mergePriceFragments(_ words: [ZoneWord]) -> [ZoneWord] {
     if words.count < 2 { return words }
     let ws = words.stableSorted { $0.x < $1.x }
     var out: [ZoneWord] = []
@@ -1657,14 +1514,24 @@ public func mergePriceFragments(_ words: [ZoneWord], level: Int = 0)
         if i + 1 < ws.count {
             let nxt = ws[i + 1]
             let gap = nxt.x - w.x
-            if gap >= 0, gap < priceFragmentXGap,
-                let joined = joinPriceFragmentPair(
-                    w.text, nxt.text, level: level,
-                    atBandEnd: i + 2 == ws.count
-                )
-            {
-                out.append(
-                    ZoneWord(
+            if gap >= 0, gap < 0.08 {
+                let joined: String?
+                if LineItemRegex.fragmentLeft.fullMatch(w.text) != nil,
+                    LineItemRegex.fragmentRight.fullMatch(nxt.text) != nil
+                {
+                    joined =
+                        w.text.replacingOccurrences(of: ",", with: ".")
+                        + nxt.text
+                } else if LineItemRegex.fragmentBareLeft.fullMatch(w.text)
+                    != nil,
+                    LineItemRegex.fragmentDotCents.fullMatch(nxt.text) != nil
+                {
+                    joined = w.text + nxt.text
+                } else {
+                    joined = nil
+                }
+                if let joined {
+                    let merged = ZoneWord(
                         lineId: w.lineId,
                         wordId: w.wordId,
                         text: joined,
@@ -1672,9 +1539,10 @@ public func mergePriceFragments(_ words: [ZoneWord], level: Int = 0)
                         yMid: w.yMid,
                         h: w.h
                     )
-                )
-                i += 2
-                continue
+                    out.append(merged)
+                    i += 2
+                    continue
+                }
             }
         }
         out.append(w)

@@ -351,26 +351,40 @@ GUARD_BANDS: list[tuple[str, list[str]]] = [
         "multi_buy_unicode_fullwidth_digit",
         ["2.99", "EACH", "\uff12", "OR", "MORE", "@", "2.50"],
     ),
-    # restore_leading_dot_amounts: a price printed without its leading
-    # zero (CVS 896da801 ".88T" / ".00T") is read on a named row ...
+    # Leading-dot tokens (CVS 896da801 prints ".88T" / ".00T"). The repair
+    # that reads them is gated on the printed total and lives only in
+    # Python's extract_items trial; these cases are decoded WITHOUT a
+    # summary, so on both sides the token must stay unread -- no ungated
+    # reader may turn cents, a measurement or a clipped figure into a
+    # price. The rows are the adversarial ones from the #1770 review.
     ("leading_dot_price_flagged", ["4X6", "PRINTS", ".88T"]),
     ("leading_dot_price_bare", ["GUM", "MINT", ".99"]),
     ("leading_dot_free_item", ["SUMMARY", "PRINT", ".00T"]),
     ("leading_dot_split_flag", ["PHOTO", "PRINT", ".88", "T"]),
-    # ... and nowhere else: alone on its row it is a clipped figure (Home
-    # Depot ccfbeaca ".14"), before a minus it is a savings note, and one
-    # or three decimals is not money
     ("leading_dot_alone_is_not_an_item", [".14"]),
     ("leading_dot_before_minus_is_not_a_price", ["PROMO", "NOTE", ".49", "-"]),
     ("leading_dot_one_decimal_is_not_a_price", ["BOLT", "ZINC", ".5"]),
-    # Dollar Tree 4bdefa9e: a clipped second price must not replace the
-    # real one; Michaels 2ab39193: a savings figure carries no sign
     (
         "leading_dot_after_a_real_price_is_not_the_price",
         ["FLORAL", "PRNT", "1.25", ".25T"],
     ),
     ("leading_dot_on_a_discount_row_is_not_read", ["YOU", "SAVED", ".00"]),
     ("leading_dot_three_decimals_is_not_a_price", ["WIRE", "GAUGE", ".125"]),
+    ("leading_dot_cents_of_a_split_price", ["TOMATOES", "5", ".99"]),
+    ("leading_dot_cents_of_a_negative_price", ["TOMATOES", "-5", ".99T"]),
+    ("leading_dot_after_a_sign", ["RETURNED", "GUM", "-", ".99"]),
+    ("leading_dot_after_a_dollar_glyph", ["BLOOM", "Z", ".50F"]),
+    ("leading_dot_measurement", ["NET", "WEIGHT", ".88"]),
+    ("leading_dot_quantity", ["QUANTITY", ".88"]),
+    ("leading_dot_percent", ["INTEREST", "%", ".88"]),
+    ("leading_dot_coupon", ["MFR", "CPN", ".50"]),
+    ("leading_dot_fullwidth_digits", ["GUM", "MINT", ".\uff18\uff18T"]),
+    ("leading_dot_arabic_digits", ["GUM", "MINT", ".\u0668\u0668T"]),
+    ("leading_dot_info_separator_flag", ["GUM", "MINT", ".88\x1cT"]),
+    ("leading_dot_zero_width_space", ["GUM", "MINT", ".88T\u200b"]),
+    ("shattered_flagged_price", ["GUM", "MINT", "2.", "50F"]),
+    ("shattered_glyph_price", ["GUM", "MINT", "Z.", "50F"]),
+    ("shattered_free_row", ["NET", "WEIGHT", ".", "OO"]),
     # WAS_PRICE_RE (already ported at #1313; pinned so it cannot regress)
     ("was_price_comparison", ["SALE", "2", "@", "$1.89,", "WAS:", "$3.59"]),
 ]

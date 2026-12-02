@@ -5600,17 +5600,6 @@
   ],
   "items": [
    {
-    "name": "4X6 PRINTS",
-    "price": 0.88,
-    "quantity": null,
-    "unit_price": null,
-    "is_discount": false,
-    "name_quality": null,
-    "line_ids": [
-     2
-    ]
-   },
-   {
     "name": "REAL WIDGET",
     "price": 3.0,
     "quantity": null,
@@ -5618,7 +5607,8 @@
     "is_discount": false,
     "name_quality": null,
     "line_ids": [
-     1
+     1,
+     2
     ]
    }
   ]
@@ -5681,17 +5671,6 @@
   ],
   "items": [
    {
-    "name": "GUM MINT",
-    "price": 0.99,
-    "quantity": null,
-    "unit_price": null,
-    "is_discount": false,
-    "name_quality": null,
-    "line_ids": [
-     2
-    ]
-   },
-   {
     "name": "REAL WIDGET",
     "price": 3.0,
     "quantity": null,
@@ -5699,7 +5678,8 @@
     "is_discount": false,
     "name_quality": null,
     "line_ids": [
-     1
+     1,
+     2
     ]
    }
   ]
@@ -5762,17 +5742,6 @@
   ],
   "items": [
    {
-    "name": "SUMMARY PRINT",
-    "price": 0.0,
-    "quantity": null,
-    "unit_price": null,
-    "is_discount": false,
-    "name_quality": null,
-    "line_ids": [
-     2
-    ]
-   },
-   {
     "name": "REAL WIDGET",
     "price": 3.0,
     "quantity": null,
@@ -5780,7 +5749,8 @@
     "is_discount": false,
     "name_quality": null,
     "line_ids": [
-     1
+     1,
+     2
     ]
    }
   ]
@@ -5851,17 +5821,6 @@
   ],
   "items": [
    {
-    "name": "PHOTO PRINT",
-    "price": 0.88,
-    "quantity": null,
-    "unit_price": null,
-    "is_discount": false,
-    "name_quality": null,
-    "line_ids": [
-     2
-    ]
-   },
-   {
     "name": "REAL WIDGET",
     "price": 3.0,
     "quantity": null,
@@ -5869,7 +5828,8 @@
     "is_discount": false,
     "name_quality": null,
     "line_ids": [
-     1
+     1,
+     2
     ]
    }
   ]
@@ -6286,6 +6246,1095 @@
     "word_id": 3,
     "text": ".125",
     "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_cents_of_a_split_price",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "5",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".99",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_cents_of_a_negative_price",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "TOMATOES",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "-5",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".99T",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_after_a_sign",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "RETURNED",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "GUM",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": "-",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 4,
+    "text": ".99",
+    "x": 0.7000000000000001,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_after_a_dollar_glyph",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "BLOOM",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "Z",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".50F",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_measurement",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "NET",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "WEIGHT",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".88",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_quantity",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "QUANTITY",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": ".88",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_percent",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "INTEREST",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "%",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".88",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_coupon",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "MFR",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "CPN",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".50",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_fullwidth_digits",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".\uff18\uff18T",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_arabic_digits",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".\u0668\u0668T",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_info_separator_flag",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".88\u001cT",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "leading_dot_zero_width_space",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".88T\u200b",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "shattered_flagged_price",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": "2.",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 4,
+    "text": "50F",
+    "x": 0.7000000000000001,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "shattered_glyph_price",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "GUM",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "MINT",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": "Z.",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 4,
+    "text": "50F",
+    "x": 0.7000000000000001,
+    "y_mid": 0.25,
+    "h": 0.02
+   }
+  ],
+  "items_line_ids": [
+   1,
+   2
+  ],
+  "items": [
+   {
+    "name": "REAL WIDGET",
+    "price": 3.0,
+    "quantity": null,
+    "unit_price": null,
+    "is_discount": false,
+    "name_quality": null,
+    "line_ids": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "case": "shattered_free_row",
+  "words": [
+   {
+    "line_id": 1,
+    "word_id": 1,
+    "text": "REAL",
+    "x": 0.1,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 2,
+    "text": "WIDGET",
+    "x": 0.30000000000000004,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 1,
+    "word_id": 3,
+    "text": "3.00",
+    "x": 0.5,
+    "y_mid": 0.3,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 1,
+    "text": "NET",
+    "x": 0.1,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 2,
+    "text": "WEIGHT",
+    "x": 0.30000000000000004,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 3,
+    "text": ".",
+    "x": 0.5,
+    "y_mid": 0.25,
+    "h": 0.02
+   },
+   {
+    "line_id": 2,
+    "word_id": 4,
+    "text": "OO",
+    "x": 0.7000000000000001,
     "y_mid": 0.25,
     "h": 0.02
    }

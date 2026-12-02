@@ -1,4 +1,4 @@
-"""Leading-dot prices and shattered price-column fragments.
+"""Leading-dot prices and shattered price-column fragments, gated.
 
 Both come from one photograph, CVS image 896da801 (printed subtotal 5.88,
 total 5.95), whose ITEMS zone is ``fixtures/multi_buy_promo_zone.json``::
@@ -8,22 +8,33 @@ total 5.95), whose ITEMS zone is ``fixtures/multi_buy_promo_zone.json``::
     2 4X6 PRINTS PIS    4X6       .88T     OCR: "."   "88T"
     1 4X6 SUMMARY PRINT 4X6       .00T     OCR: "."   "OOT"
 
-Two separate things are wrong there, and they get two separate rules.
+Turning any of that text into a price is a guess, so NOTHING here is read
+by the ordinary decode. ``extract_items`` trials the repairs tier by
+tier (``blocks.repair_priceless_band``) and keeps a tier only when
 
-LEADING-DOT PRICES are a property of the receipt: CVS prints ".88T". A
-whole token of that shape is restored to "0.88T" before banding
-(``restore_leading_dot_amounts``), ungated, because nothing was guessed
--- but only on a named row, at the end of the band, and never when a
-bare integer sits directly to its left (that is the cents of a shattered
-"5"+".99", which would otherwise decode as 0.99).
+* the decode then equals the printed total to the cent, and
+* every repaired word is the price of a returned, counted item --
+  positive and not a discount.
 
-SHATTERED PRICES are a property of the OCR, and joining fragments is a
-guess. ``merge_price_fragments`` therefore only ever runs inside
-``extract_items``'s trial, which keeps a merged decode when the item sum
-then equals the printed total to the cent and discards it otherwise.
-This file adds two wider join tiers under that same gate: a fused tax
-flag / separator-only dollars token, and the ``O``->``0`` / ``Z``->``2``
-glyph repair. Without a summary nothing is joined at all.
+Without a summary there is no proof and nothing is repaired.
+
+The first version of this change restored leading-dot prices in
+``_zone_bands``, ungated. Review (PR #1770) showed that minted prices:
+``TOMATOES 5 .99`` shipped 0.99, ``NET WEIGHT .88`` shipped 0.88, a
+stacked ``BOLT ZINC .25`` split a 5.00 item in two. Those rows are the
+refusal cases below, and they must stay refused with AND without a
+summary that happens to make the phantom fit, wherever a row rule (not
+the arithmetic) is what refuses them.
+
+WHAT THE GATE CANNOT DO, so nobody reads these tests as more than they
+are. An exact total proves that the repaired prices sum correctly; it
+cannot prove each one sits on the right row. ``NET WEIGHT .88`` in the
+price column of a receipt that is short by exactly 0.88 is read as a
+0.88 item. The row rules (name, price column, no dollars/sign before the
+dot, no discount row) narrow that; they do not close it. And a free
+(0.00) row moves no sum at all, so it is read only on independent
+evidence -- taxability flag, product name, price column -- once the
+receipt is exact by any route.
 """
 
 from __future__ import annotations
@@ -34,13 +45,14 @@ from pathlib import Path
 import pytest
 
 from receipt_upload.line_items.blocks import (
-    _join_price_fragment_pair,
+    _join_new_shape,
     merge_price_fragments,
+    repair_priceless_band,
+    should_reocr_items_zone,
 )
 from receipt_upload.line_items.geometry import (
     extract_items,
     reconcile_extracted_items,
-    restore_leading_dot_amounts,
 )
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "multi_buy_promo_zone.json"
@@ -59,7 +71,7 @@ def W(line_id, word_id, text, x, y, h=0.012):
 
 
 def _row(line_id: int, y: float, name: list[str], price: list[str]):
-    """Name tokens from the left margin, price tokens tight at the right."""
+    """Name tokens from the left margin, price tokens tight at x=0.70."""
     words = [
         W(line_id, i + 1, t, 0.05 + 0.10 * i, y) for i, t in enumerate(name)
     ]
@@ -70,21 +82,36 @@ def _row(line_id: int, y: float, name: list[str], price: list[str]):
     return words
 
 
+_ANCHOR = _row(9, 0.60, ["REAL", "WIDGET"], ["3.00"])
+
+
 def _decode(words, summary):
     return extract_items(words, {w["line_id"] for w in words}, summary)[0]
+
+
+def _prices(words, summary):
+    return sorted(i["price"] for i in _decode(words, summary))
+
+
+def _named(words, summary):
+    return sorted((i["name"], i["price"]) for i in _decode(words, summary))
 
 
 def _texts(words):
     return [w["text"] for w in sorted(words, key=lambda w: w["x"])]
 
 
+def _fixture():
+    fixture = json.loads(_FIXTURE.read_text(encoding="utf-8"))
+    return fixture["words"], set(fixture["items_line_ids"])
+
+
 # --- the real receipt ------------------------------------------------------
 
 
 def test_real_cvs_zone_decodes_to_its_four_products() -> None:
-    fixture = json.loads(_FIXTURE.read_text(encoding="utf-8"))
-    line_ids = set(fixture["items_line_ids"])
-    items, _ = extract_items(fixture["words"], line_ids, _CVS_SUMMARY)
+    words, line_ids = _fixture()
+    items, _ = extract_items(words, line_ids, _CVS_SUMMARY)
 
     # Names are the OCR's ("1ZZ" for 12Z, "WIRMLN" for WTRMLN); decode
     # order is bottom of the receipt first.
@@ -100,85 +127,195 @@ def test_real_cvs_zone_decodes_to_its_four_products() -> None:
     assert result.item_sum == pytest.approx(5.88)
 
 
-def test_real_cvs_zone_without_a_summary_joins_nothing() -> None:
-    """No printed total, no proof, no join -- the gate is the whole point."""
-    fixture = json.loads(_FIXTURE.read_text(encoding="utf-8"))
-    items, _ = extract_items(fixture["words"], set(fixture["items_line_ids"]))
+def test_real_cvs_zone_without_a_summary_repairs_nothing() -> None:
+    words, line_ids = _fixture()
 
-    assert items == []
+    assert extract_items(words, line_ids)[0] == []
 
 
 def test_real_cvs_zone_against_a_wrong_total_ships_no_repair() -> None:
-    """The same fragments against a total they cannot reach stay unread."""
-    fixture = json.loads(_FIXTURE.read_text(encoding="utf-8"))
-    items, _ = extract_items(
-        fixture["words"], set(fixture["items_line_ids"]), {"subtotal": 6.88}
+    words, line_ids = _fixture()
+
+    assert extract_items(words, line_ids, {"subtotal": 6.88})[0] == []
+
+
+def test_free_row_does_not_depend_on_which_tier_reconciled() -> None:
+    """Review finding 6. Reading "Z." as the clearer "2." lets an earlier
+    tier reconcile the receipt; the free SUMMARY PRINT row must still be
+    read. It used to vanish, because the 0.00 repair lived in the glyph
+    tier and that tier was never reached."""
+    words, line_ids = _fixture()
+    clearer = [
+        dict(w, text="2." if w["text"] == "Z." else w["text"]) for w in words
+    ]
+    items, _ = extract_items(clearer, line_ids, _CVS_SUMMARY)
+
+    assert [(i["name"], i["price"]) for i in items] == [
+        ("4X6 SUMMARY PRINT 4X6", 0.00),
+        ("4X6 PRINTS PIS 4X6", 0.88),
+        ("BLOOM STRW WIRMLN 12Z", 2.50),
+        ("BLOOM PEACH MANGO 1ZZ", 2.50),
+    ]
+
+
+def test_free_row_is_read_when_no_repair_was_needed_at_all() -> None:
+    words = (
+        _ANCHOR
+        + _row(1, 0.50, ["BLOOM", "PEACH"], ["2.50F"])
+        + _row(2, 0.40, ["SUMMARY", "PRINT"], [".", "OOT"])
     )
 
-    assert items == []
+    assert _named(words, {"subtotal": 5.50}) == [
+        ("BLOOM PEACH", 2.50),
+        ("REAL WIDGET", 3.00),
+        ("SUMMARY PRINT", 0.00),
+    ]
+    # ... and never when the receipt does not reconcile
+    assert _prices(words, {"subtotal": 9.00}) == [2.50, 3.00]
+    assert _prices(words, None) == [2.50, 3.00]
 
 
-# --- leading-dot prices ----------------------------------------------------
+# --- leading-dot prices: read only under the gate --------------------------
 
 
 @pytest.mark.parametrize(
-    "price,expected",
-    [(".88T", 0.88), (".00T", 0.00), (".99", 0.99), ("$.50", 0.50)],
-)
-def test_leading_dot_price_on_a_named_row_is_read(
-    price: str, expected: float
-) -> None:
-    words = _row(1, 0.50, ["4X6", "PRINTS"], [price]) + _row(
-        2, 0.47, ["REAL", "WIDGET"], ["3.00"]
-    )
-    items = _decode(words, None)
-
-    assert sorted((i["name"], i["price"]) for i in items) == sorted(
-        [("4X6 PRINTS", expected), ("REAL WIDGET", 3.00)]
-    )
-
-
-def test_leading_dot_restore_copies_and_leaves_other_words_alone() -> None:
-    words = _row(1, 0.50, ["GUM", "MINT"], [".99"])
-    restored = restore_leading_dot_amounts(words)
-
-    assert _texts(restored) == ["GUM", "MINT", "0.99"]
-    assert _texts(words) == ["GUM", "MINT", ".99"]
-    plain = _row(1, 0.50, ["GUM", "MINT"], ["0.99"])
-    assert restore_leading_dot_amounts(plain) is plain
-
-
-@pytest.mark.parametrize(
-    "name,price",
+    "name,price,value",
     [
-        ([], [".14"]),  # alone on its row: a clipped figure (HD ccfbeaca)
-        (["PROMO", "NOTE"], [".49", "-"]),  # savings note, minus follows
-        (["BOLT", "ZINC"], [".5"]),  # one decimal
-        (["WIRE", "GAUGE"], [".125"]),  # three decimals
-        (["VISIT", "SITE"], [".COM"]),
-        (["STRAY", "MARK"], [",49"]),  # comma is not a leading dot
-        (["TOMATOES"], ["5", ".99"]),  # cents of a shattered 5.99
-        (["YOU", "SAVED"], [".00"]),  # discount row (Michaels 2ab39193)
-        (["20%", "Off", "Wine"], [".50"]),  # (Smith's a3e910b8)
+        (["4X6", "PRINTS"], [".88T"], 0.88),
+        (["GUM", "MINT"], [".99"], 0.99),
+        (["GUM", "MINT"], ["$.50"], 0.50),
+        (["PHOTO", "PRINT"], [".88", "T"], 0.88),  # separate flag token
+        (["7UP"], [".88T"], 0.88),  # short names are names (finding 9)
+        (["WD-40"], [".88"], 0.88),
+        (["茶"], [".88"], 0.88),
+        (["2", "4X6", "PRINTS"], [".88T"], 0.88),  # leading quantity is fine
     ],
 )
-def test_leading_dot_token_that_is_not_a_line_price_is_left_alone(
-    name: list[str], price: list[str]
+def test_leading_dot_price_is_read_when_the_total_proves_it(
+    name: list[str], price: list[str], value: float
 ) -> None:
-    words = _row(1, 0.50, name, price)
+    words = _ANCHOR + _row(1, 0.50, name, price)
 
-    assert restore_leading_dot_amounts(words) == words
-    items = _decode(words + _row(2, 0.47, ["REAL", "WIDGET"], ["3.00"]), None)
+    assert _prices(words, {"subtotal": round(3.00 + value, 2)}) == [
+        value,
+        3.00,
+    ]
+    # no summary, or a total it does not complete: unread
+    assert _prices(words, None) == [3.00]
+    assert _prices(words, {"subtotal": 9.00}) == [3.00]
+
+
+# Rows a ROW RULE refuses. Each is given the subtotal that would make the
+# phantom fit exactly, so the arithmetic gate is satisfied and only the
+# rule under test can be doing the refusing.
+_ROW_RULE_REFUSALS = [
+    # the cents of a split price are not a price (findings 1, review 2)
+    (["TOMATOES"], ["5", ".99"], 0.99),
+    (["TOMATOES"], ["-5", ".99T"], 0.99),
+    (["RETURNED", "GUM"], ["-", ".99"], 0.99),
+    (["BLOOM"], ["Z", ".50F"], 0.50),
+    (["BLOOM"], ["O", ".50F"], 0.50),
+    (["BLOOM"], ["1O", ".50"], 0.50),
+    # no product name on the row
+    ([], [".14"], 0.14),
+    (["EA"], [".88"], 0.88),
+    # not at the band end
+    (["PROMO", "NOTE"], [".49", "-"], 0.49),
+    (["GUM", "MINT"], [".88", "X1"], 0.88),
+    # a discount row carries no sign (Michaels 2ab39193, Smith's a3e910b8)
+    (["YOU", "SAVED"], [".50"], 0.50),
+    (["MFR", "COUPON"], [".50"], 0.50),
+    (["20%", "Off", "Wine"], [".50"], 0.50),
+    # not money: one / three decimals, words, commas, non-ASCII digits
+    (["BOLT", "ZINC"], [".5"], 0.50),
+    (["WIRE", "GAUGE"], [".125"], 0.12),
+    (["VISIT", "SITE"], [".COM"], 0.00),
+    (["STRAY", "MARK"], [",49"], 0.49),
+    (["GUM", "MINT"], [".８８T"], 0.88),
+    (["GUM", "MINT"], [".٨٨T"], 0.88),
+    (["GUM", "MINT"], [".88\x1cT"], 0.88),
+    (["GUM", "MINT"], [".88T​"], 0.88),
+    (["GUM", "MINT"], ["-.88"], 0.88),
+]
+
+
+@pytest.mark.parametrize("name,price,value", _ROW_RULE_REFUSALS)
+def test_leading_dot_row_rules_refuse_even_when_the_total_fits(
+    name: list[str], price: list[str], value: float
+) -> None:
+    words = _ANCHOR + _row(1, 0.50, name, price)
+    fits = {"subtotal": round(3.00 + value, 2)}
+
+    assert _prices(words, fits) == [3.00]
+    assert _prices(words, None) == [3.00]
+
+
+# Rows only the ARITHMETIC refuses: named, in the price column, nothing
+# before the dot. Vocabulary cannot tell these from a product without a
+# word list, so they are unread unless the receipt is short by exactly
+# that amount (see the module docstring for the residual).
+_ARITHMETIC_REFUSALS = [
+    ["NET", "WEIGHT"],
+    ["QUANTITY"],
+    ["INTEREST", "%"],
+    ["MFR", "CPN"],
+]
+
+
+@pytest.mark.parametrize("name", _ARITHMETIC_REFUSALS)
+def test_descriptive_decimal_is_unread_without_proof(name: list[str]) -> None:
+    words = _ANCHOR + _row(1, 0.50, name, [".88"])
+
+    assert _prices(words, None) == [3.00]
+    for subtotal in (3.00, 3.87, 4.10, 9.00):
+        assert _prices(words, {"subtotal": subtotal}) == [3.00]
+
+
+def test_a_descriptive_decimal_no_longer_hides_a_reocr_trigger() -> None:
+    """Review finding 2: ``NET WEIGHT .88`` beside a 3.00 item against a
+    4.10 subtotal flipped ``should_reocr_items_zone`` from True to False,
+    because the ungated 0.88 phantom shrank the gap under the trigger."""
+    words = _ANCHOR + _row(1, 0.50, ["NET", "WEIGHT"], [".88"])
+    items = _decode(words, {"subtotal": 4.10})
+
     assert [i["price"] for i in items] == [3.00]
+    assert should_reocr_items_zone(items, 4.10)
+
+
+def test_stacked_name_over_price_is_one_item() -> None:
+    """Review: ``BOLT ZINC .25`` (the .25 at x=0.30, a dimension) printed
+    over its real 5.00 at x=0.70 is ONE 5.00 item. The ungated restore
+    split it into a 0.25 item and a nameless 5.00 -- two names' worth of
+    amounts from one amount column."""
+    words = [
+        W(1, 1, "BOLT", 0.05, 0.50),
+        W(1, 2, "ZINC", 0.15, 0.50),
+        W(1, 3, ".25", 0.30, 0.50),
+        W(2, 1, "5.00", 0.70, 0.47),
+    ]
+
+    for summary in (None, {"subtotal": 5.00}, {"subtotal": 5.25}):
+        items = _decode(words, summary)
+        assert [i["price"] for i in items] == [5.00]
+
+
+def test_leading_dot_outside_the_price_column_is_not_read() -> None:
+    """Same row rule, isolated: the total fits, the column does not."""
+    words = _ANCHOR + [
+        W(1, 1, "BOLT", 0.05, 0.50),
+        W(1, 2, "ZINC", 0.15, 0.50),
+        W(1, 3, ".25", 0.30, 0.50),
+    ]
+
+    assert _prices(words, {"subtotal": 3.25}) == [3.00]
+    in_column = _ANCHOR + _row(1, 0.50, ["BOLT", "ZINC"], [".25"])
+    assert _prices(in_column, {"subtotal": 3.25}) == [0.25, 3.00]
 
 
 def test_leading_dot_after_a_real_price_does_not_replace_it() -> None:
-    """Dollar Tree 4bdefa9e: "... 9X8 1.25 .25T" is a 1.25 item.
-
-    The ".25T" is the clipped tail of a second "1.25T". Reading it as the
-    band's price turned a receipt that matched its 6.25 subtotal into a
-    mismatch during the corpus measurement for this change.
-    """
+    """Dollar Tree 4bdefa9e: "... 9X8 1.25 .25T" is a 1.25 item; the
+    ".25T" is the clipped tail of a second "1.25T". A band that already
+    has a line price is never repaired."""
     words = [
         W(1, 1, "FLORAL", 0.15, 0.50),
         W(1, 2, "PRNT", 0.27, 0.50),
@@ -187,76 +324,128 @@ def test_leading_dot_after_a_real_price_does_not_replace_it() -> None:
         W(1, 5, ".25T", 0.92, 0.50),
     ]
 
-    assert restore_leading_dot_amounts(words) == words
-    assert [i["price"] for i in _decode(words, None)] == [1.25]
+    for summary in (None, {"subtotal": 1.25}, {"subtotal": 0.25}):
+        assert [i["price"] for i in _decode(words, summary)] == [1.25]
 
 
 def test_shattered_dollars_plus_dot_cents_is_never_read_as_cents() -> None:
-    """ "5" + ".99" is 5.99 when the total proves it, and nothing otherwise.
+    """ "5" + ".99" is 5.99 when the total proves it, nothing otherwise."""
+    words = _ANCHOR + _row(1, 0.50, ["TOMATOES"], ["5", ".99"])
 
-    The leading-dot rule must not turn the cents fragment into a 0.99
-    item: that would mint a price the receipt did not print.
-    """
-    words = _row(1, 0.50, ["TOMATOES"], ["5", ".99"]) + _row(
-        2, 0.47, ["REAL", "WIDGET"], ["3.00"]
+    assert _prices(words, None) == [3.00]
+    assert _prices(words, {"subtotal": 8.99}) == [3.00, 5.99]
+    assert _prices(words, {"subtotal": 3.99}) == [3.00]  # not 0.99
+    # the same pair too far apart to join is still not a 0.99 item
+    wide = _ANCHOR + [
+        W(1, 1, "TOMATOES", 0.05, 0.50),
+        W(1, 2, "5", 0.70, 0.50),
+        W(1, 3, ".99", 0.79, 0.50),
+    ]
+    for subtotal in (None, 3.99, 8.99):
+        summary = None if subtotal is None else {"subtotal": subtotal}
+        assert _prices(wide, summary) == [3.00]
+
+
+# --- what the gate returns -------------------------------------------------
+
+
+def test_zero_valued_repair_needs_independent_evidence() -> None:
+    """Review finding 3a. ``NET WEIGHT . OO`` beside an exact receipt used
+    to ship as a 0.00 item: the sum cannot object to a zero. A free row
+    now needs a taxability flag on the price as well as a name and the
+    price column."""
+    base = _ANCHOR + _row(1, 0.50, ["GUM", "MINT"], ["Z.", "50F"])
+    exact = {"subtotal": 5.50}
+
+    for price in (
+        [".", "OO"],
+        [".", "00"],
+        [".00"],
+        ["0.", "00"],
+        ["O.", "OO"],
+    ):
+        words = base + _row(2, 0.40, ["NET", "WEIGHT"], price)
+        assert _prices(words, exact) == [2.50, 3.00], price
+    # flagged, named, in the column: read
+    for price in ([".", "OOT"], [".00T"], [".", "00", "T"], [".00", "F"]):
+        words = base + _row(2, 0.40, ["FREE", "SAMPLE"], price)
+        assert _prices(words, exact) == [0.00, 2.50, 3.00], price
+    # flagged but nameless, off-column, or on a discount row: not read
+    assert _prices(base + _row(2, 0.40, [], [".00T"]), exact) == [2.50, 3.00]
+    assert _prices(
+        base + _row(2, 0.40, ["YOU", "SAVED"], [".00T"]), exact
+    ) == [2.50, 3.00]
+    off = base + [
+        W(2, 1, "FREE", 0.05, 0.40),
+        W(2, 2, "SAMPLE", 0.15, 0.40),
+        W(2, 3, ".00T", 0.30, 0.40),
+    ]
+    assert _prices(off, exact) == [2.50, 3.00]
+
+
+def test_repair_on_a_discount_row_is_not_made() -> None:
+    """Review finding 3b. ``COUPON Z. 50F`` came back as a POSITIVE 2.50
+    discount: excluded from the 5.50 the gate accepted, yet returned, so
+    the returned prices summed to 8.00."""
+    words = (
+        _ANCHOR
+        + _row(1, 0.50, ["GUM", "MINT"], ["Z.", "50F"])
+        + _row(2, 0.40, ["COUPON"], ["Z.", "50F"])
+    )
+    items = _decode(words, {"subtotal": 5.50})
+
+    assert sorted(i["price"] for i in items) == [2.50, 3.00]
+    assert not any(i["is_discount"] for i in items)
+    # a discount row is not repaired at any tier, original join included
+    band = _row(2, 0.40, ["COUPON"], ["5.", "79"])
+    assert repair_priceless_band(band, 0)[1] == set()
+
+
+def test_cancelling_errors_do_not_reconcile() -> None:
+    """Review finding 3c: a wide-gap ``TOMATOES 5 .99`` read as 0.99 plus
+    ``NET WEIGHT 5. OO`` read as 5.00 summed to the true 5.99 + 3.00."""
+    words = (
+        _ANCHOR
+        + [
+            W(1, 1, "TOMATOES", 0.05, 0.50),
+            W(1, 2, "5", 0.70, 0.50),
+            W(1, 3, ".99", 0.79, 0.50),
+        ]
+        + _row(2, 0.40, ["NET", "WEIGHT"], ["5.", "OO"])
     )
 
-    assert [i["price"] for i in _decode(words, None)] == [3.00]
-    proven = _decode(words, {"subtotal": 8.99})
-    assert sorted(i["price"] for i in proven) == [3.00, 5.99]
-    unproven = _decode(words, {"subtotal": 20.00})
-    assert [i["price"] for i in unproven] == [3.00]
+    assert _prices(words, {"subtotal": 8.99}) == [3.00]
 
 
-# --- fragment join tiers ---------------------------------------------------
+def test_a_join_after_a_sign_is_refused() -> None:
+    words = _ANCHOR + _row(1, 0.50, ["RETURNED", "GUM"], ["-", "2.", "50F"])
+
+    assert _prices(words, {"subtotal": 5.50}) == [3.00]
+    assert _prices(words, {"subtotal": 0.50}) == [3.00]
+
+
+# --- fragment shapes -------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     "left,right,level,joined",
     [
-        ("5.", "79", 0, "5.79"),
-        ("5,", "90", 0, "5.90"),
-        ("5", ".99", 0, "5.99"),
-        ("2.", "50F", 1, "2.50F"),
-        ("2,", "50F", 1, "2.50F"),
-        (".", "88T", 1, ".88T"),
-        (".", "88", 1, ".88"),
-        ("Z.", "50F", 2, "2.50F"),
-        (".", "OOT", 2, ".00T"),
-        ("1O.", "5O", 2, "10.50"),
+        ("2.", "50F", 2, "2.50F"),
+        ("2,", "50F", 2, "2.50F"),
+        (".", "88T", 2, "0.88T"),
+        (".", "88", 2, "0.88"),
+        ("$.", "88", 2, "$0.88"),
+        ("Z.", "50F", 3, "2.50F"),
+        (".", "OOT", 3, "0.00T"),
+        ("1O.", "5O", 3, "10.50"),
     ],
 )
-def test_fragment_pair_joins_at_its_tier(
+def test_new_fragment_shapes_join_at_their_tier(
     left: str, right: str, level: int, joined: str
 ) -> None:
-    assert (
-        _join_price_fragment_pair(left, right, level=level, at_band_end=True)
-        == joined
-    )
-    if level:
-        assert (
-            _join_price_fragment_pair(
-                left, right, level=level - 1, at_band_end=True
-            )
-            is None
-        )
-
-
-@pytest.mark.parametrize(
-    "left,right",
-    [
-        (".", "88T"),  # separator-only dollars: band end only
-        ("Z.", "50F"),  # glyph repair: band end only
-        (".", "OOT"),
-    ],
-)
-def test_wider_shapes_are_only_read_at_the_band_end(
-    left: str, right: str
-) -> None:
-    assert (
-        _join_price_fragment_pair(left, right, level=2, at_band_end=False)
-        is None
-    )
+    assert _join_new_shape(left, right, level, at_band_end=True) == joined
+    assert _join_new_shape(left, right, level - 1, at_band_end=True) is None
+    assert _join_new_shape(left, right, 3, at_band_end=False) is None
 
 
 @pytest.mark.parametrize(
@@ -270,99 +459,97 @@ def test_wider_shapes_are_only_read_at_the_band_end(
         ("2.", "50Z"),  # Z is a size suffix, not a tax flag
         ("2)", "50F"),
         ("A.", "50"),
+        ("２.", "50F"),  # ASCII digits only (finding 5)
+        ("2.", "５０F"),
+        (".", "٨٨T"),
     ],
 )
-def test_glyph_repair_refuses_what_is_not_a_price_shape(
-    left: str, right: str
-) -> None:
-    assert (
-        _join_price_fragment_pair(left, right, level=2, at_band_end=True)
-        is None
-    )
+def test_join_refuses_what_is_not_a_price_shape(left: str, right: str) -> None:
+    assert _join_new_shape(left, right, 3, at_band_end=True) is None
 
 
-def test_merge_levels_on_one_band() -> None:
+def test_the_original_join_function_is_unchanged() -> None:
+    """``merge_price_fragments`` keeps its original two shapes and no
+    others; the wider shapes exist only in the gated band repair."""
     band = _row(1, 0.50, ["BLOOM", "STRW"], ["Z.", "50F"])
-
     assert _texts(merge_price_fragments(band)) == [
         "BLOOM",
         "STRW",
         "Z.",
         "50F",
     ]
-    assert _texts(merge_price_fragments(band, level=1)) == [
-        "BLOOM",
-        "STRW",
-        "Z.",
-        "50F",
-    ]
-    assert _texts(merge_price_fragments(band, level=2)) == [
-        "BLOOM",
-        "STRW",
-        "2.50F",
-    ]
+    band = _row(1, 0.50, ["EGGS"], ["5.", "79"])
+    assert _texts(merge_price_fragments(band)) == ["EGGS", "5.79"]
+
+
+def test_band_repair_levels() -> None:
+    band = _row(1, 0.50, ["BLOOM", "STRW"], ["Z.", "50F"])
+
+    for level in (0, 1, 2):
+        fixed, keys = repair_priceless_band(band, level)
+        assert _texts(fixed) == ["BLOOM", "STRW", "Z.", "50F"]
+        assert keys == set()
+    fixed, keys = repair_priceless_band(band, 3)
+    assert _texts(fixed) == ["BLOOM", "STRW", "2.50F"]
+    assert keys == {(1, 3)}
 
 
 def test_fragments_too_far_apart_are_not_joined() -> None:
     band = [
         W(1, 1, "EGGS", 0.05, 0.50),
-        W(1, 2, ".", 0.60, 0.50),
-        W(1, 3, "88T", 0.70, 0.50),
+        W(1, 2, "MED", 0.15, 0.50),
+        W(1, 3, ".", 0.60, 0.50),
+        W(1, 4, "88T", 0.70, 0.50),
     ]
 
-    assert _texts(merge_price_fragments(band, level=2)) == [
-        "EGGS",
-        ".",
-        "88T",
-    ]
+    assert repair_priceless_band(band, 3)[1] == set()
 
 
-def test_flagged_and_separator_only_fragments_ship_when_exact() -> None:
-    words = _row(1, 0.50, ["BLOOM", "PEACH"], ["2.", "50F"]) + _row(
-        2, 0.47, ["4X6", "PRINTS"], [".", "88T"]
-    )
+@pytest.mark.parametrize(
+    "price,subtotal,value",
+    [
+        (["2.", "50F"], 5.50, 2.50),
+        ([".", "88T"], 3.88, 0.88),
+        ([".", "88", "T"], 3.88, 0.88),  # finding 8: separate flag token
+        (["Z.", "50", "F"], 5.50, 2.50),
+        (["Z.", "50F"], 5.50, 2.50),
+    ],
+)
+def test_shattered_price_ships_only_on_a_cent_exact_total(
+    price: list[str], subtotal: float, value: float
+) -> None:
+    words = _ANCHOR + _row(1, 0.50, ["GUM", "MINT"], price)
 
-    assert _decode(words, None) == []
-    items = _decode(words, {"subtotal": 3.38})
-    assert sorted((i["name"], i["price"]) for i in items) == [
-        ("4X6 PRINTS", 0.88),
-        ("BLOOM PEACH", 2.50),
-    ]
-
-
-def test_glyph_repair_ships_only_on_a_cent_exact_total() -> None:
-    words = _row(1, 0.50, ["BLOOM", "STRW"], ["Z.", "50F"]) + _row(
-        2, 0.47, ["REAL", "WIDGET"], ["3.00"]
-    )
-
-    exact = _decode(words, {"subtotal": 5.50})
-    assert sorted((i["name"], i["price"]) for i in exact) == [
-        ("BLOOM STRW", 2.50),
+    assert _named(words, {"subtotal": subtotal}) == [
+        ("GUM MINT", value),
         ("REAL WIDGET", 3.00),
     ]
+    assert _prices(words, None) == [3.00]
     # One cent off is inside the tolerant "match" window and still not
     # proof: the repaired price is not shipped.
-    for subtotal in (5.51, 6.00, 8.00):
-        near = _decode(words, {"subtotal": subtotal})
-        assert [(i["name"], i["price"]) for i in near] == [
-            ("REAL WIDGET", 3.00)
-        ]
+    for off in (round(subtotal + 0.01, 2), 9.00):
+        assert _prices(words, {"subtotal": off}) == [3.00]
+
+
+def test_shattered_price_not_at_the_band_end_is_not_joined() -> None:
+    words = _ANCHOR + _row(1, 0.50, ["GUM", "MINT"], ["2.", "50F", "X1"])
+
+    assert _prices(words, {"subtotal": 5.50}) == [3.00]
 
 
 def test_a_narrower_tier_that_reconciles_is_not_displaced() -> None:
-    """Tier 0 already proves 5.79 + 3.00; the repair tier is never tried.
+    """Tier 0 already proves 5.79 + 3.00; the glyph tier is never tried.
 
     If tiers were merged into one trial, the "Z." + "50" row would add a
     2.50 item and break the exact match the pure join had earned.
     """
     words = (
-        _row(1, 0.50, ["EGGS"], ["5.", "79"])
-        + _row(2, 0.47, ["REAL", "WIDGET"], ["3.00"])
-        + _row(3, 0.44, ["SIZE", "NOTE"], ["Z.", "50"])
+        _ANCHOR
+        + _row(1, 0.50, ["EGGS", "LARGE"], ["5.", "79"])
+        + _row(3, 0.40, ["SIZE", "NOTE"], ["Z.", "50"])
     )
-    items = _decode(words, {"subtotal": 8.79})
 
-    assert sorted((i["name"], i["price"]) for i in items) == [
-        ("EGGS", 5.79),
+    assert _named(words, {"subtotal": 8.79}) == [
+        ("EGGS LARGE", 5.79),
         ("REAL WIDGET", 3.00),
     ]

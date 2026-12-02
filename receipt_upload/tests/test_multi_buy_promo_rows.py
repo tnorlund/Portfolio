@@ -309,20 +309,18 @@ def test_a_promo_band_under_a_product_is_not_an_item() -> None:
     assert not any(i.get("is_discount") for i in items)
 
 
-@pytest.mark.parametrize("summary", [None, {"subtotal": 5.88}])
-def test_cvs_like_sequence_decodes_to_its_four_products(
-    summary: dict | None,
-) -> None:
+def test_cvs_like_sequence_decodes_to_its_four_products() -> None:
     """Synthetic clean-OCR rendering of the receipt (see module docstring).
 
     Before the guard the same words decoded to six items: the four
     products plus two "EACH 2 OR MORE @ ..." phantoms at 2.50. The last
     two prices are spelled as the receipt prints them, with no leading
-    zero.
+    zero, so reading them needs the printed total (the leading-dot
+    repair is gated): without a summary only the two 2.50 rows decode.
     """
     words = _cvs_like_words(".88T", ".00T")
     line_ids = {w["line_id"] for w in words}
-    items, _ = extract_items(words, line_ids, summary)
+    items, _ = extract_items(words, line_ids, {"subtotal": 5.88})
 
     # decode order is bottom of the receipt first
     assert [(i["name"], i["price"]) for i in items] == [
@@ -333,6 +331,12 @@ def test_cvs_like_sequence_decodes_to_its_four_products(
     ]
     assert not any(i.get("is_discount") for i in items)
     assert reconcile_detailed(items, {"subtotal": 5.88}).status == "match"
+
+    ungated, _ = extract_items(words, line_ids)
+    assert [(i["name"], i["price"]) for i in ungated] == [
+        ("BLOOM STRW WTRMLN 12Z", 2.50),
+        ("BLOOM PEACH MANGO 12Z", 2.50),
+    ]
 
 
 def test_real_ocr_promo_bands_are_outside_and_emit_no_item() -> None:

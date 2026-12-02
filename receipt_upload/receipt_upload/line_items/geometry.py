@@ -587,101 +587,6 @@ def strip_tax_flag(token: str) -> str:
     return match.group(1) if match else (token or "")
 
 
-# A price printed with no leading digit: CVS prints sub-dollar prices as
-# ".88T" and free items as ".00T" (image 896da801, "2 4X6 PRINTS .88T").
-# The amount gate requires a digit before the separator, so those rows
-# had no price at all and the item was lost. The shape is the whole
-# token: an optional "$"/"-", a dot, EXACTLY two digits and an optional
-# taxability flag. One decimal (".5"), three (".125"), a dotted word
-# (".COM") or a longer code (".88.1") is not money, and a comma is not
-# accepted -- ",49" is how Vision reads a stray mark before a number far
-# more often than it is a price.
-LEADING_DOT_AMOUNT_RE = re.compile(r"^(\$?-?)\.(\d{2})(\s*(?:[TFNOAB]X?)?)$")
-# Same x-gap merge_price_fragments joins across.
-PRICE_FRAGMENT_X_GAP = 0.08
-
-
-def restore_leading_dot_amounts(words: list[dict]) -> list[dict]:
-    """Give leading-dot prices their zero (".88T" -> "0.88T").
-
-    Applied to the zone's words once, before banding, so every reader
-    downstream (``band_words``, ``_line_amounts``, ``parse_band``) sees
-    an ordinary amount and none of them needs its own rule. This is a
-    pass over the rows rather than a change to the amount gate because
-    the token alone cannot say whether it is a price; its row can. A
-    token is restored only when all of these hold:
-
-    * it ends its band (a taxability flag may follow) -- a line price
-      sits in the right-hand column. CVS's ".49 -" savings note is
-      followed by its minus and stays unread;
-    * the rest of the band names something. A leading-dot figure alone
-      on its row is the tail of a clipped number, not an item: Home
-      Depot ccfbeaca ends its zone with a bare ".14" under a clipped
-      "023.48" subtotal, and reading it added a nameless 0.14 item to a
-      golden receipt;
-    * the token directly to its left is not a bare integer within the
-      fragment-join gap. Vision also shatters "5.99" into "5" + ".99";
-      there ".99" is the CENTS of a price, and reading it alone would
-      mint a 0.99 item where the receipt printed 5.99. That pair stays
-      priceless and ``merge_price_fragments`` recovers the whole price
-      under the printed-total gate as before.
-
-    * the band carries no other line price. Dollar Tree 4bdefa9e reads
-      "... 9X8 1.25 .25T": the ".25T" is the clipped tail of a second
-      "1.25T", and as the band's last amount it would have replaced the
-      real 1.25 with 0.25 (a ``match`` receipt became a ``mismatch``);
-    * the band is not a discount row. "YOU SAVED .00" and "20% Off
-      Wine/Sprt .50" (Michaels 2ab39193, Smith's a3e910b8) print a
-      saving whose sign the bare figure does not carry; reading it
-      would emit a positive-priced discount.
-
-    Words are copied, never mutated; with no candidate token the input
-    list is returned as is (the common case costs one regex per word).
-    """
-
-    def _restored(w: dict) -> Optional[str]:
-        m = LEADING_DOT_AMOUNT_RE.fullmatch((w.get("text") or "").strip())
-        return f"{m.group(1)}0.{m.group(2)}{m.group(3)}" if m else None
-
-    if not any(_restored(w) for w in words):
-        return words
-    restore: dict[tuple[int, int], str] = {}
-    for band in band_words(words):
-        row = sorted(band, key=lambda w: w["x"])
-        if any(is_line_price_word(w) for w in row) or DISCOUNT_WORD_RE.search(
-            " ".join(w["text"] for w in row).upper()
-        ):
-            continue
-        for i, w in enumerate(row):
-            text = _restored(w)
-            if text is None:
-                continue
-            if any(
-                not re.fullmatch(r"[TFNOAB]X?", (o.get("text") or "").strip())
-                for o in row[i + 1 :]
-            ):
-                continue
-            if not _name_is_real(" ".join(o["text"] for o in row[:i])):
-                continue
-            left = row[i - 1]
-            if (
-                re.fullmatch(r"\$?\d{1,4}", (left.get("text") or "").strip())
-                and w["x"] - left["x"] < PRICE_FRAGMENT_X_GAP
-            ):
-                continue
-            restore[(w["line_id"], w["word_id"])] = text
-    out: list[dict] = []
-    for w in words:
-        key = (w["line_id"], w["word_id"])
-        if key not in restore:
-            out.append(w)
-            continue
-        restored = dict(w)
-        restored["text"] = restore[key]
-        out.append(restored)
-    return out
-
-
 def is_line_price_word(word: dict) -> bool:
     """Whether a word is a two-decimal line price (not a weight/SKU).
 
@@ -1275,38 +1180,43 @@ def _is_ascii_alnum(ch: str) -> bool:
     return "A" <= ch <= "Z" or "a" <= ch <= "z" or "0" <= ch <= "9"
 
 
+def _token_names_a_product(token: str) -> bool:
+    """Whether one ASCII-uppercased token is product-name content.
+
+    ``_name_is_real`` is the wrong test wherever a short name must
+    count: it strips digits and wants three letters, so ``7UP``, ``V8``,
+    ``M&M`` and ``WD-40`` all read as "no name". Here ANY token that
+    carries a letter and is not unit/promo vocabulary or a flagged
+    amount names something. A non-ASCII character counts as a letter, so
+    a name in another script is never mistaken for noise.
+    """
+    if not any("A" <= ch <= "Z" or ord(ch) > 127 for ch in token):
+        return False  # amounts, counts, punctuation
+    if _MULTI_BUY_FLAGGED_AMOUNT_RE.fullmatch(token):
+        return False
+    start, end = 0, len(token)
+    while start < end and not (
+        _is_ascii_alnum(token[start]) or ord(token[start]) > 127
+    ):
+        start += 1
+    while end > start and not (
+        _is_ascii_alnum(token[end - 1]) or ord(token[end - 1]) > 127
+    ):
+        end -= 1
+    return token[start:end] not in MULTI_BUY_NOISE_WORDS
+
+
 def _multi_buy_leftover_names_a_product(leftover: str) -> bool:
     """Whether text beside a deal expression still names something.
 
-    ``_name_is_real`` is the wrong test here: it strips digits and wants
-    three letters, so ``7UP``, ``V8``, ``M&M`` and ``WD-40`` all read as
-    "no name" and a product row with the deal printed on its own band
-    lost its item. On an annotation band the bar is the other way round
-    -- ANY token that carries a letter and is not unit/promo vocabulary
-    or a flagged amount means a product is on the band. A non-ASCII
-    character counts as a letter, so a name in another script is never
-    mistaken for noise.
+    On an annotation band any product-name token
+    (``_token_names_a_product``) means a product is on the band, so a
+    product row with the deal printed on its own band keeps its item.
 
     ``leftover`` is already ASCII-uppercased. Tokens split on the ASCII
     space only, the one separator band text is joined with.
     """
-    for token in leftover.split(" "):
-        if not any("A" <= ch <= "Z" or ord(ch) > 127 for ch in token):
-            continue  # amounts, counts, punctuation
-        if _MULTI_BUY_FLAGGED_AMOUNT_RE.fullmatch(token):
-            continue
-        start, end = 0, len(token)
-        while start < end and not (
-            _is_ascii_alnum(token[start]) or ord(token[start]) > 127
-        ):
-            start += 1
-        while end > start and not (
-            _is_ascii_alnum(token[end - 1]) or ord(token[end - 1]) > 127
-        ):
-            end -= 1
-        if token[start:end] not in MULTI_BUY_NOISE_WORDS:
-            return True
-    return False
+    return any(_token_names_a_product(token) for token in leftover.split(" "))
 
 
 def is_multi_buy_promo_annotation(text: str) -> bool:
@@ -1326,35 +1236,50 @@ def is_multi_buy_promo_annotation(text: str) -> bool:
     return not _multi_buy_leftover_names_a_product(leftover)
 
 
-def _words_with_merged_priceless_bands(
-    words: list[dict], line_ids: set[int], level: int = 0
-) -> Optional[list[dict]]:
-    """Join shattered prices in bands that have no two-decimal amount.
+def _words_with_repaired_bands(
+    words: list[dict],
+    line_ids: set[int],
+    level: int,
+    zero_only: bool = False,
+) -> tuple[Optional[list[dict]], set[tuple[int, int]]]:
+    """Trial-repair every band that has no two-decimal amount.
 
-    ``level`` is ``merge_price_fragments``'s join tier. Local import:
-    ``blocks`` pulls ``band_words`` from this module. Returns None when
-    no band changed so the caller can skip a retry.
+    ``level`` / ``zero_only`` are ``blocks.repair_priceless_band``'s.
+    Returns ``(None, set())`` when no band changed so the caller can
+    skip a decode; otherwise the rewritten word list and the keys of the
+    repaired words. Local import: ``blocks`` pulls ``band_words`` from
+    this module.
     """
-    from receipt_upload.line_items.blocks import merge_price_fragments
+    from receipt_upload.line_items.blocks import repair_priceless_band
 
     zone = set(line_ids)
     section = [w for w in words if w["line_id"] in zone]
     if not section:
-        return None
+        return None, set()
+    # Right-most line-price x is the price column (the convention
+    # decode_band_blocks uses); None when the zone has no price at all.
+    price_xs = [w["x"] for w in section if is_line_price_word(w)]
+    col_x = max(price_xs) if price_xs else None
     rebuilt_zone: list[dict] = []
-    changed = False
+    repaired: set[tuple[int, int]] = set()
     for band in band_words(section):
         if any(is_line_price_word(w) for w in band):
             rebuilt_zone.extend(band)
             continue
-        merged = merge_price_fragments(band, level=level)
-        if len(merged) != len(band):
-            changed = True
-        rebuilt_zone.extend(merged)
-    if not changed:
-        return None
+        fixed, keys = repair_priceless_band(
+            band, level, col_x=col_x, zero_only=zero_only
+        )
+        repaired |= keys
+        rebuilt_zone.extend(fixed if keys else band)
+    if not repaired:
+        return None, set()
     outside = [w for w in words if w["line_id"] not in zone]
-    return outside + rebuilt_zone
+    return outside + rebuilt_zone, repaired
+
+
+def _price_word_key(item: dict) -> Optional[tuple[int, int]]:
+    ref = item.get("price_word_id")
+    return (ref["line_id"], ref["word_id"]) if ref else None
 
 
 def extract_items(
@@ -1379,12 +1304,15 @@ def extract_items(
     When a summary is present and the constrained decode is not already
     cent-exact against the printed total, shattered column prices
     (``5.``+``79``, ``5``+``.99``) are trial-merged in priceless bands.
-    The trial widens in tiers -- a fused tax flag or a dollars token
-    that is only the separator (``2.``+``50F``, ``.``+``88T``), then the
-    ``O``->``0`` / ``Z``->``2`` glyph repair (``Z.``+``50F``,
-    ``.``+``OOT``) -- and each tier ships under the same cent-exact
-    condition, so a repaired glyph is only ever kept when the printed
-    total proves the whole decode.
+    The trial widens in tiers (``blocks.repair_priceless_band``): a
+    price printed with no leading zero (``.88T``), then a fused tax flag
+    or a separator-only dollars token (``2.``+``50F``, ``.``+``88T``),
+    then the ``O``->``0`` / ``Z``->``2`` glyph repair (``Z.``+``50F``).
+    Each tier ships under the same cent-exact condition and only when
+    every repaired word is the price of a counted item, so nothing here
+    is read without the printed total proving it. Free (0.00) rows are
+    recovered afterwards on independent evidence, whichever route made
+    the receipt exact.
     A tolerant ``match`` (1% of baseline) is not enough to skip the
     retry: a missing ``$0.99`` beside a ``$100`` item is still a
     ``match``. The merged decode ships only on a cent-exact hit --
@@ -1398,58 +1326,102 @@ def extract_items(
     )
 
     priors = load_default_priors()
-    ocr = {"words": list(words), "items_line_ids": sorted(line_ids)}
-    items = decode_band_blocks(ocr, priors, summary=summary)
-    constrained = constrain_items_to_baseline(items, summary)
+    zone_ids = sorted(line_ids)
+
+    def decode(trial_words: list[dict]) -> tuple[list[dict], bool]:
+        decoded = constrain_items_to_baseline(
+            decode_band_blocks(
+                {"words": trial_words, "items_line_ids": zone_ids},
+                priors,
+                summary=summary,
+            ),
+            summary,
+        )
+        result = reconcile_extracted_items(decoded, summary)
+        # ``match`` is tolerant (max $0.02 or 1% of baseline). Costco
+        # ``5,``+``90`` → 5.90 can land inside that window on a ≥$9 total,
+        # so a repair is only ever kept on a cent-exact printed-total hit.
+        # ``_constraint_guard`` status improvement is deliberately not
+        # required: a tolerant ``match`` that is not cent-exact (missing
+        # $0.99 on a $100 ticket) must still be replaceable.
+        return decoded, (
+            result.item_sum is not None
+            and result.baseline is not None
+            and abs(result.item_sum - result.baseline) < 0.005
+        )
+
+    constrained, exact = decode(list(words))
     if summary is None:
         return constrained, False
 
-    before = reconcile_extracted_items(constrained, summary)
-    before_exact = (
-        before.item_sum is not None
-        and before.baseline is not None
-        and abs(before.item_sum - before.baseline) < 0.005
-    )
-    if before_exact:
+    chosen: Optional[list[dict]] = constrained if exact else None
+    chosen_words = list(words)
+    if chosen is None:
+        # Tiers run narrowest first and the first that proves itself
+        # ships, so a wider reading can never displace a narrower one.
+        tried: list[list[str]] = []
+        for level in range(PRICE_FRAGMENT_MAX_LEVEL + 1):
+            trial_words, repaired = _words_with_repaired_bands(
+                words, line_ids, level
+            )
+            if trial_words is None:
+                continue
+            signature = [w["text"] for w in trial_words]
+            if signature in tried:
+                continue  # this tier repaired nothing the last did not
+            tried.append(signature)
+            trial, trial_exact = decode(trial_words)
+            if not trial_exact:
+                continue
+            # The exact sum alone is not enough: it is taken over the
+            # counted items, while every surviving item is returned. So
+            # each repaired word must BE the price of a returned item
+            # that the sum counts as printed -- positive and not a
+            # discount. Otherwise the tier proved nothing about it.
+            priced = {
+                _price_word_key(item): item
+                for item in trial
+                if _price_word_key(item) is not None
+            }
+            if all(
+                key in priced
+                and not priced[key].get("is_discount")
+                and priced[key]["price"] > 0.005
+                for key in repaired
+            ):
+                chosen, chosen_words = trial, trial_words
+                break
+    if chosen is None:
         return constrained, False
 
-    # Join tiers run narrowest first and the first cent-exact one ships,
-    # so a wider tier can never displace a decode a narrower one already
-    # proved: tier 0 is the original pure join, tier 1 adds a fused tax
-    # flag and a lone-separator dollars token, tier 2 adds the O->0 /
-    # Z->2 glyph repair (see ``merge_price_fragments``).
-    tried: list[list[str]] = []
-    for level in range(PRICE_FRAGMENT_MAX_LEVEL + 1):
-        merged_words = _words_with_merged_priceless_bands(
-            words, line_ids, level=level
-        )
-        if merged_words is None:
-            continue
-        signature = [w["text"] for w in merged_words]
-        if signature in tried:
-            continue  # this tier joined nothing the last one did not
-        tried.append(signature)
-        merged_items = decode_band_blocks(
-            {"words": merged_words, "items_line_ids": sorted(line_ids)},
-            priors,
-            summary=summary,
-        )
-        merged_constrained = constrain_items_to_baseline(merged_items, summary)
-        after = reconcile_extracted_items(merged_constrained, summary)
-        # ``match`` is tolerant (max $0.02 or 1% of baseline). Costco
-        # ``5,``+``90`` → 5.90 can land inside that window on a ≥$9 total.
-        # Keep the merge only on a cent-exact printed-total hit. Do not
-        # require ``_constraint_guard`` status improvement: a tolerant
-        # ``match`` that is not cent-exact (missing $0.99 on a $100
-        # ticket) must still be replaceable by the exact merged decode.
-        exact = (
-            after.item_sum is not None
-            and after.baseline is not None
-            and abs(after.item_sum - after.baseline) < 0.005
-        )
-        if exact:
-            return merged_constrained, False
-    return constrained, False
+    # Free rows. A 0.00 price moves no sum, so no tier above may repair
+    # one, and which tier (if any) reconciled the receipt must not decide
+    # whether a free row is read. Once the receipt is cent-exact by any
+    # route -- including no repair at all -- zero-valued repairs are
+    # tried on their own, on independent evidence only (see
+    # ``repair_priceless_band``), and kept when they add nothing but
+    # 0.00 non-discount items and leave every other item as it was.
+    free_words, free_keys = _words_with_repaired_bands(
+        chosen_words, line_ids, PRICE_FRAGMENT_MAX_LEVEL, zero_only=True
+    )
+    if free_words is not None:
+        with_free, still_exact = decode(free_words)
+        added = [i for i in with_free if _price_word_key(i) in free_keys]
+        kept = [i for i in with_free if _price_word_key(i) not in free_keys]
+
+        def _sig(items: list[dict]) -> list[tuple]:
+            return [(i["name"], i["price"], i["is_discount"]) for i in items]
+
+        if (
+            still_exact
+            and len(added) == len(free_keys)
+            and all(
+                abs(i["price"]) < 0.005 and not i["is_discount"] for i in added
+            )
+            and _sig(kept) == _sig(chosen)
+        ):
+            return with_free, False
+    return chosen, False
 
 
 def _extract_items_banded(
@@ -2410,7 +2382,6 @@ __all__ = [
     "DISCOUNT_WORDS",
     "DISCOUNT_WORD_RE",
     "FLAGGED_AMOUNT_RE",
-    "LEADING_DOT_AMOUNT_RE",
     "LEAD_QTY_RE",
     "MULTI_BUY_PROMO_RE",
     "NOISY_MONEY_RE",
@@ -2450,6 +2421,5 @@ __all__ = [
     "reconcile",
     "reconcile_detailed",
     "reconcile_extracted_items",
-    "restore_leading_dot_amounts",
     "strip_tax_flag",
 ]
