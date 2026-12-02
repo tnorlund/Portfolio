@@ -841,3 +841,62 @@ def test_section_observability_is_silent_without_stats(monkeypatch):
     handler_module._emit_section_observability(IMAGE_ID, 3, {"success": False})
 
     assert recorder.calls == []
+
+
+def _stated_override():
+    from receipt_dynamo.entities.receipt_fact_override import (
+        ReceiptFactOverride,
+    )
+
+    return ReceiptFactOverride(
+        image_id=IMAGE_ID,
+        receipt_id=1,
+        line_items=[{"name": "OWNER SAYS", "price": "3.99", "line_ids": [3]}],
+        line_items_reference="read off the receipt photo",
+    )
+
+
+def test_owner_stated_line_items_survive_the_worker_payload(
+    aws_stack, swift_payload
+):
+    """A receipt whose fact override states its line items keeps them;
+    the worker's decode is dropped, its sections are still accepted."""
+    processor = _processor(aws_stack)
+    ocr_job, routing = _seed_job(processor)
+    dynamo = DynamoClient(aws_stack)
+    dynamo.add_receipt_fact_override(_stated_override())
+
+    processor._process_swift_single_pass(swift_payload, ocr_job, routing)
+
+    assert dynamo.get_receipt_line_items_from_receipt(IMAGE_ID, 1) == []
+    assert dynamo.get_receipt_sections_from_receipt(IMAGE_ID, 1)
+
+
+def test_a_statement_made_during_the_worker_write_requests_a_rewrite(
+    aws_stack, swift_payload, monkeypatch
+):
+    """Stated after the ownership check but before the worker's rows
+    land: the rows may have replaced the stated ones and a line-item
+    write fires nothing, so the summary timestamp is moved to make the
+    line-item stage write the stated rows back."""
+    processor = _processor(aws_stack)
+    ocr_job, routing = _seed_job(processor)
+    real_add = processor.dynamo.add_receipt_line_items
+    touched = []
+
+    def add_then_state(items):
+        real_add(items)
+        processor.dynamo.add_receipt_fact_override(_stated_override())
+
+    monkeypatch.setattr(
+        processor.dynamo, "add_receipt_line_items", add_then_state
+    )
+    monkeypatch.setattr(
+        processor.dynamo,
+        "touch_receipt_summary_timestamp",
+        lambda *args: touched.append(args) or True,
+    )
+
+    processor._process_swift_single_pass(swift_payload, ocr_job, routing)
+
+    assert [(args[0], args[1]) for args in touched] == [(IMAGE_ID, 1)]

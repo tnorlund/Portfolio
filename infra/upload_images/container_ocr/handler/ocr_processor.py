@@ -2720,6 +2720,22 @@ class OCRProcessor:
                 image_id, receipt_id
             )
             self.dynamo.add_receipt_line_items(line_items)
+            if self._owner_stated_line_items(image_id, receipt_id):
+                # Stated while the rows above were being written: they
+                # may have replaced the stated ones, and a line-item
+                # write fires nothing. Moving the summary timestamp makes
+                # the line-item stage write the stated rows back.
+                self.dynamo.touch_receipt_summary_timestamp(
+                    image_id,
+                    receipt_id,
+                    datetime.now(timezone.utc).isoformat(),
+                )
+                logger.info(
+                    "Owner stated line items for %s:%s during the worker "
+                    "write; requested a rewrite",
+                    image_id,
+                    receipt_id,
+                )
 
         summary = {
             "sections": len(sections),

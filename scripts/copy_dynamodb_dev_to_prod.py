@@ -262,24 +262,6 @@ def copy_image_entities(
                 prod_client.add_ocr_jobs(ocr_jobs)
             stats["ocr_jobs"] = len(ocr_jobs)
 
-        # Fact overrides next, and likewise BEFORE any row that can wake
-        # prod's updaters. The override row is the only record that the
-        # owner stated a receipt's line items (or its date / merchant);
-        # prod's line-item and summary stages read it on every pass. If
-        # it landed after the sections or summaries that fire those
-        # stages, a pass could run in the gap, find no statement and
-        # replace the copied rows with its own extraction. Written with
-        # the mirror-only accessor: every other override write is refused
-        # on a protected table, because facts are stated on dev alone.
-        overrides = [
-            ReceiptFactOverride(**raw)
-            for raw in export_data.get("receipt_fact_overrides") or []
-        ]
-        if overrides and not dry_run:
-            for override in overrides:
-                prod_client.mirror_receipt_fact_override(override)
-        stats["receipt_fact_overrides"] = len(overrides)
-
         # Process Receipts (update bucket names)
         if export_data.get("receipts"):
             receipts = [
@@ -297,6 +279,32 @@ def copy_image_entities(
             if not dry_run:
                 prod_client.add_receipts(receipts)
             stats["receipts"] = len(receipts)
+
+        # Fact overrides, after their parent receipts and BEFORE any row
+        # that can wake prod's updaters.
+        #
+        # After the parents: the line-item stage purges every child of a
+        # receipt whose parent row is missing (a delayed event from the
+        # partition this REPLACE just deleted can still be in flight), and
+        # an override written ahead of its receipt would be swept with
+        # them and never written again.
+        #
+        # Before the wake-ups: the override row is the only record that the
+        # owner stated a receipt's line items (or its date / merchant);
+        # prod's line-item and summary stages read it on every pass. If
+        # it landed after the sections or summaries that fire those
+        # stages, a pass could run in the gap, find no statement and
+        # replace the copied rows with its own extraction. Written with
+        # the mirror-only accessor: every other override write is refused
+        # on a protected table, because facts are stated on dev alone.
+        overrides = [
+            ReceiptFactOverride(**raw)
+            for raw in export_data.get("receipt_fact_overrides") or []
+        ]
+        if overrides and not dry_run:
+            for override in overrides:
+                prod_client.mirror_receipt_fact_override(override)
+        stats["receipt_fact_overrides"] = len(overrides)
 
         # Process Lines
         if export_data.get("lines"):

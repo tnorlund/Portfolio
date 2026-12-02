@@ -149,8 +149,36 @@ def test_fact_overrides_land_before_anything_that_wakes_the_updaters():
     ):
         if later in order:
             assert order.index(later) > mirrored_at
-    # only stream-inert rows and the re-OCR ledger may come first
-    assert set(order[:mirrored_at]) <= {"add_images", "add_ocr_jobs"}
+    # only stream-inert rows, the re-OCR ledger and the parent receipts
+    # may come first
+    assert set(order[:mirrored_at]) <= {
+        "add_images",
+        "add_ocr_jobs",
+        "add_receipts",
+    }
+
+
+def test_fact_overrides_land_after_their_parent_receipts():
+    """The line-item stage purges every child of a receipt whose parent
+    row is missing. An override mirrored before its receipt could be
+    swept by a delayed event from the partition a REPLACE just deleted."""
+    client, stats = _copy(
+        {
+            "receipts": [],
+            "receipt_fact_overrides": [_override()],
+            "receipt_sections": [],
+        }
+    )
+    assert stats["errors"] == []
+    source = open(os.path.join(REPO, "scripts/copy_dynamodb_dev_to_prod.py"))
+    with source:
+        text = source.read()
+    assert text.index("prod_client.add_receipts(") < text.index(
+        "prod_client.mirror_receipt_fact_override("
+    )
+    assert text.index(
+        "prod_client.mirror_receipt_fact_override("
+    ) < text.index("prod_client.add_receipt_word_labels(")
 
 
 def test_dry_run_counts_overrides_without_writing_them():
