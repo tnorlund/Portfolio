@@ -1128,6 +1128,49 @@ def is_for_deal_annotation(text: str) -> bool:
     return not _name_is_real(leftover)
 
 
+# Multi-buy promo annotation: CVS prints, under each product that earned
+# the deal, "2.99 EACH 2 OR MORE @ 2.50   .49 -" (image 896da801). The
+# charged price is already on the product line (2.50F), so the band's
+# amounts are a restated shelf price, the deal price and an informational
+# per-unit saving -- none of them a line price, and the trailing ".49 -"
+# is NOT a further discount (2.50 + 2.50 + .88 + .00 is the printed 5.88).
+# Decoded as a band it became the item "EACH 2 OR MORE @ ,49" at 2.50.
+#
+# "<n> OR MORE" alone is not enough: the phrase must be anchored by a
+# leading BUY / EACH / EA or a trailing @ / AT / FOR / EACH / EA, which
+# is what separates the deal expression from a name that happens to end
+# in "OR MORE". ``0R`` is Vision's ``OR``; ``(a)`` is its ``@``.
+MULTI_BUY_PROMO_RE = re.compile(
+    r"\b(?:BUY|EACH|EA)\s+\d{1,2}\s+[O0]R\s+MORE\b"
+    r"(?:\s*(?:@|\(\s*a\s*\)|(?:AT|FOR|EACH|EA)\b))?"
+    r"|\b\d{1,2}\s+[O0]R\s+MORE\b\s*"
+    r"(?:@|\(\s*a\s*\)|(?:AT|FOR|EACH|EA)\b)",
+    re.IGNORECASE,
+)
+
+
+def is_multi_buy_promo_annotation(text: str) -> bool:
+    """Whether band text is a "<n> OR MORE" multi-buy note, not a SKU.
+
+    Same leftover test as ``is_for_deal_annotation``: after removing the
+    deal expression, the amounts and the ``@``, no real product name may
+    remain. A product row with the deal glued onto its own band
+    (``BLOOM PEACH 2 OR MORE @ 2.50 2.50``) keeps its letters and stays
+    an item, as does any name that merely contains ``MORE``
+    (``S'MORES BAR 2.99``).
+    """
+    t = re.sub(r"\s+", " ", (text or "").strip())
+    if not t:
+        return False
+    m = MULTI_BUY_PROMO_RE.search(t)
+    if not m:
+        return False
+    leftover = (t[: m.start()] + " " + t[m.end() :]).strip()
+    leftover = re.sub(r"[@$]|\d+(?:\.\d+)?", " ", leftover)
+    leftover = re.sub(r"\s+", " ", leftover).strip()
+    return not _name_is_real(leftover)
+
+
 def _words_with_merged_priceless_bands(
     words: list[dict], line_ids: set[int]
 ) -> Optional[list[dict]]:
@@ -2193,6 +2236,7 @@ __all__ = [
     "DISCOUNT_WORD_RE",
     "FLAGGED_AMOUNT_RE",
     "LEAD_QTY_RE",
+    "MULTI_BUY_PROMO_RE",
     "NOISY_MONEY_RE",
     "NON_ITEM_SECTIONS",
     "PER_UNIT_RATE_RE",
@@ -2219,6 +2263,7 @@ __all__ = [
     "implied_unit_price",
     "is_column_header_row",
     "is_for_deal_annotation",
+    "is_multi_buy_promo_annotation",
     "is_proven",
     "is_settlement_row",
     "is_unit_rate_row",

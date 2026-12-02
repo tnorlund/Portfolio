@@ -687,6 +687,7 @@ def decode_band_blocks(
         NON_PRODUCT_NOTE_RE,
         SALE_PRICE_RE,
         WAS_PRICE_RE,
+        is_multi_buy_promo_annotation,
         is_settlement_row,
         is_unit_rate_row,
         parse_band,
@@ -709,6 +710,10 @@ def decode_band_blocks(
         # treating it as a terminator would stop a scan mid-zone. This
         # guard answers a different question: is this band's amount a
         # price? Same row, different verdicts, deliberately.
+        #
+        # is_multi_buy_promo_annotation lives here for the same reason: a
+        # "2.99 EACH 2 OR MORE @ 2.50 .49 -" note sits under the product
+        # it describes, mid-zone, and none of its amounts is a price.
         bare = re.sub(r"\$?\d[\d.,]*", " ", b["text"]).strip()
         if (
             is_settlement_row(bare)
@@ -716,6 +721,7 @@ def decode_band_blocks(
             or SALE_PRICE_RE.search(b["text"])
             or NON_PRODUCT_NOTE_RE.search(b["text"])
             or is_unit_rate_row(b["text"], len(b["amounts"]))
+            or is_multi_buy_promo_annotation(b["text"])
         ):
             b["role"] = "OUTSIDE"
             continue

@@ -165,6 +165,20 @@ enum LineItemRegex {
             + "|\\bITEMS?\\s+IN\\s+TRANSACTION\\b",
         ci: true
     )
+    /// MULTI_BUY_PROMO_RE: multi-buy promo annotation. CVS prints, under
+    /// each product that earned the deal, "2.99 EACH 2 OR MORE @ 2.50
+    /// .49 -" (image 896da801); the charged price is already on the
+    /// product line, so none of the band's amounts is a line price and
+    /// the trailing ".49 -" is not a further discount. "<n> OR MORE" must
+    /// be anchored by a leading BUY / EACH / EA or a trailing @ / AT /
+    /// FOR / EACH / EA. `0R` is Vision's `OR`; `(a)` is its `@`.
+    static let multiBuyPromo = Rx(
+        "\\b(?:BUY|EACH|EA)\\s+\\d{1,2}\\s+[O0]R\\s+MORE\\b"
+            + "(?:\\s*(?:@|\\(\\s*a\\s*\\)|(?:AT|FOR|EACH|EA)\\b))?"
+            + "|\\b\\d{1,2}\\s+[O0]R\\s+MORE\\b\\s*"
+            + "(?:@|\\(\\s*a\\s*\\)|(?:AT|FOR|EACH|EA)\\b)",
+        ci: true
+    )
     /// SKU_LIKE_RE
     static let skuLike = Rx("\\d{4,}")
     /// Amount fraction gate: r"\d[.,]\d{2}(?!\d)"
@@ -458,6 +472,19 @@ func isForDealAnnotation(_ text: String) -> Bool {
         let m = LineItemRegex.qtyFor.search(t)
             ?? LineItemRegex.qtyForAmountFirst.search(t)
     else { return false }
+    var leftover = nsSlice(t, before: m.start, after: m.end)
+    leftover = LineItemRegex.atDollarNumber.sub(leftover, with: " ")
+    leftover = LineItemRegex.whitespaceRun.sub(leftover, with: " ")
+    leftover = pyStrip(leftover)
+    return !nameIsReal(leftover)
+}
+
+/// Port of `geometry.is_multi_buy_promo_annotation`: a "<n> OR MORE"
+/// multi-buy note whose leftover letters do not form a product name.
+func isMultiBuyPromoAnnotation(_ text: String) -> Bool {
+    let t = pyStrip(LineItemRegex.whitespaceRun.sub(text, with: " "))
+    if t.isEmpty { return false }
+    guard let m = LineItemRegex.multiBuyPromo.search(t) else { return false }
     var leftover = nsSlice(t, before: m.start, after: m.end)
     leftover = LineItemRegex.atDollarNumber.sub(leftover, with: " ")
     leftover = LineItemRegex.whitespaceRun.sub(leftover, with: " ")
@@ -1102,12 +1129,15 @@ func decodeBandBlocks(
         // Settlement / WAS / SALE-PRICE bands are never items; strip
         // amounts before the settlement test so "CHANGE 0.00" reduces to
         // its vocabulary.
+        // Multi-buy promo notes ("2.99 EACH 2 OR MORE @ 2.50
+        // .49 -") sit under the product they describe and carry no price.
         let bare = pyStrip(LineItemRegex.amountStrip.sub(text, with: " "))
         if isSettlementRow(bare)
             || LineItemRegex.wasPrice.hasMatch(text)
             || LineItemRegex.salePrice.hasMatch(text)
             || LineItemRegex.nonProductNote.hasMatch(text)
             || isUnitRateRow(text, nAmounts: bands[idx].amounts.count)
+            || isMultiBuyPromoAnnotation(text)
         {
             bands[idx].role = "OUTSIDE"
             continue
