@@ -6988,6 +6988,10 @@ async def list_reconciliation_worklist_impl(
                 if cand["queue_reason"] == "near-wide"
                 else candidates
             ).append(cand)
+        # Flagged receipts, then mismatches, then near ones: the summary
+        # fetch below is capped, and the cap must fall on the receipts
+        # least likely to need repair.
+        candidates.sort(key=lambda c: c["queue_reason"] != "flagged")
         candidates.extend(near_candidates)
 
         for i, cand in enumerate(candidates):

@@ -165,6 +165,7 @@ from receipt_upload.line_items.geometry import (
     extract_items,
     items_boundary_extension_guard,
     propose_items_boundary_extension,
+    reconcile_detailed,
     reconcile_extracted_items,
 )
 from receipt_upload.line_items.provenance import (
@@ -299,6 +300,11 @@ def backfill_line_item_merchants(image_id: str, receipt_id: int) -> int:
     return stamped
 
 
+# A statement replaced while its rows were being written is written
+# again from the newer revision; this bounds the retries of one pass.
+_OWNER_STATED_WRITE_ATTEMPTS = 4
+
+
 def _write_owner_stated_line_items(
     image_id: str, receipt_id: int
 ) -> dict[str, Any] | None:
@@ -306,12 +312,24 @@ def _write_owner_stated_line_items(
 
     A ReceiptFactOverride that states ``line_items`` locks the receipt's
     rows: this replaces whatever is stored (extractor rows, worker rows,
-    an earlier statement) with exactly the stated items, reconciled
-    against the current summary so ``reconciliation_status`` stays
-    honest -- a stated set that does not add up to the printed subtotal
-    is still written, and still shows as near/mismatch on the worklist.
-    No re-OCR or refine job is triggered: the owner already said what
-    the items are, so there is nothing for a better read to improve.
+    an earlier statement) with exactly the stated items. No re-OCR or
+    refine job is triggered: the owner already said what the items are,
+    so there is nothing for a better read to improve.
+
+    The stated rows are reconciled on their complete signed sum (a
+    stated discount is negative and counts), not through the extractor's
+    discount-subset search: that search exists to forgive a decoder that
+    may have double-counted a discount line, and applied to a statement
+    it would report ``match`` for items that do not add up. A stated set
+    that misses the printed subtotal is still written, and still shows
+    as near/mismatch on the worklist.
+
+    Revision fence: the override's compare-and-swap orders STATEMENTS,
+    not the row writes that follow them, so a pass that read revision N
+    could finish after a pass that wrote revision N+1 and leave N's rows
+    in place. After every write the override is read again; if its
+    revision moved, the rows are rewritten from the newer statement (or
+    handed back to the extractor when it was retracted).
     """
     if dynamo_client is None:
         raise ValueError("DYNAMODB_TABLE_NAME environment variable not set")
@@ -319,6 +337,34 @@ def _write_owner_stated_line_items(
     if override is None or override.line_items is None:
         return None
 
+    for _attempt in range(_OWNER_STATED_WRITE_ATTEMPTS):
+        result = _put_owner_stated_line_items(image_id, receipt_id, override)
+        current = dynamo_client.get_receipt_fact_override(image_id, receipt_id)
+        if current is not None and current.revision == override.revision:
+            return result
+        logger.info(
+            "LINE_ITEM_OWNER_STATED %s:%d override moved from revision %d "
+            "while its rows were written; rewriting",
+            image_id[:8],
+            receipt_id,
+            override.revision,
+        )
+        if current is None or current.line_items is None:
+            # Retracted meanwhile: the extractor owns the rows again.
+            return None
+        override = current
+    # Still moving after every attempt: fail the message so SQS retries
+    # rather than acking rows of an unknown revision.
+    raise RuntimeError(
+        f"owner-stated line items for {image_id}:{receipt_id} kept "
+        "changing while being written"
+    )
+
+
+def _put_owner_stated_line_items(
+    image_id: str, receipt_id: int, override: Any
+) -> dict[str, Any]:
+    """Replace the receipt's rows with one revision's stated items."""
     summary_dict = None
     merchant = None
     try:
@@ -338,11 +384,8 @@ def _write_owner_stated_line_items(
             receipt_id,
         )
 
-    recon = reconcile_extracted_items(
-        [
-            {"price": float(it["price"]), "is_discount": it["is_discount"]}
-            for it in override.line_items
-        ],
+    recon = reconcile_detailed(
+        [{"price": float(it["price"])} for it in override.line_items],
         summary_dict,
     )
     entities = owner_stated_line_items(

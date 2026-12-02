@@ -511,6 +511,8 @@ def test_with_fact_states_and_retracts_line_item_facts():
         [{"name": "A", "price": 1, "line_ids": [1], "quantity": -2}],
         [{"name": "A", "price": 1, "line_ids": [1], "is_discount": "no"}],
         [{"name": "A", "price": 1, "line_ids": [1], "sku": "123"}],
+        # Would overflow the row's GSI1 sort key on regeneration.
+        [{"name": "A" * 201, "price": 1, "line_ids": [1]}],
     ],
 )
 def test_invalid_stated_line_items_are_refused(items):

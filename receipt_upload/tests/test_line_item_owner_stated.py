@@ -279,3 +279,90 @@ def test_retracting_the_statement_hands_the_receipt_back(client):
     # No words or sections in this table, so the extractor has nothing.
     assert result["reason"] == "no-items-zone"
     assert stored(client) == []
+
+
+def test_stated_discounts_count_in_the_reconciled_sum(client):
+    """A 10.00 item with a stated -2.00 coupon sums to 8.00, which is
+    not the printed 10.00: the extractor's discount-subset search would
+    drop the coupon and call it a match."""
+    client.upsert_receipt_summary(summary(subtotal=10.00))
+    state(
+        client,
+        items=[
+            {"name": "WIDGET", "price": "10.00", "line_ids": [3]},
+            {
+                "name": "COUPON",
+                "price": "-2.00",
+                "line_ids": [4],
+                "is_discount": True,
+            },
+        ],
+    )
+
+    result = line_item_processor.update_receipt_line_items(
+        IMAGE_ID, RECEIPT_ID
+    )
+
+    assert result["reconciliation"] == "mismatch"
+
+    client.upsert_receipt_summary(summary(subtotal=8.00))
+    result = line_item_processor.update_receipt_line_items(
+        IMAGE_ID, RECEIPT_ID
+    )
+    assert result["reconciliation"] == "match"
+
+
+def test_a_statement_replaced_mid_write_is_written_again(client, monkeypatch):
+    """Revision 1's rows must not outlive revision 2's statement."""
+    client.upsert_receipt_summary(summary())
+    first = state(client)
+    newer = [{"name": "ONLY ITEM", "price": "5.88", "line_ids": [9]}]
+    real_add = client.add_receipt_line_items
+    raced = []
+
+    def add_then_restate(entities):
+        real_add(entities)
+        if not raced:
+            # Another editor restates the items after this pass read
+            # revision 1 and while its rows are landing.
+            raced.append(True)
+            client.update_receipt_fact_override(
+                first.with_fact(
+                    "line_items", newer, "corrected again", revision=2
+                ),
+                expected_revision=1,
+            )
+
+    monkeypatch.setattr(client, "add_receipt_line_items", add_then_restate)
+
+    result = line_item_processor.update_receipt_line_items(
+        IMAGE_ID, RECEIPT_ID
+    )
+
+    assert result["override_revision"] == 2
+    assert [row.name for row in stored(client)] == ["ONLY ITEM"]
+
+
+def test_a_statement_retracted_mid_write_returns_to_the_extractor(
+    client, monkeypatch
+):
+    client.upsert_receipt_summary(summary())
+    first = state(client)
+    real_add = client.add_receipt_line_items
+
+    def add_then_retract(entities):
+        real_add(entities)
+        client.update_receipt_fact_override(
+            first.with_fact("line_items", None, None, revision=2),
+            expected_revision=1,
+        )
+
+    monkeypatch.setattr(client, "add_receipt_line_items", add_then_retract)
+
+    result = line_item_processor.update_receipt_line_items(
+        IMAGE_ID, RECEIPT_ID
+    )
+
+    # No words or sections here, so the extractor clears the rows.
+    assert result["reason"] == "no-items-zone"
+    assert stored(client) == []

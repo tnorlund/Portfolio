@@ -62,6 +62,7 @@ ALL_FACT_FIELDS: tuple[str, ...] = (
 LINE_ITEMS_REVIEW_STATES = frozenset({"needs_review"})
 OWNER_STATED_EXTRACTOR_VERSION = "owner-stated-v1"
 MAX_STATED_LINE_ITEMS = 500
+MAX_STATED_ITEM_NAME_LENGTH = 200
 _STATED_ITEM_KEYS = frozenset(
     {"name", "price", "quantity", "unit_price", "is_discount", "line_ids"}
 )
@@ -187,6 +188,14 @@ def normalize_stated_line_items(value: Any) -> list[dict[str, Any]]:
         if unknown:
             raise EntityValidationError(f"{where} has unknown keys {unknown}")
         name = _clean_text(raw.get("name"), f"{where}.name")
+        if len(name) > MAX_STATED_ITEM_NAME_LENGTH:
+            # The name becomes part of the row's GSI1 sort key, which
+            # DynamoDB caps at 1024 bytes; refuse here, before a
+            # regeneration deletes the stored rows and then fails.
+            raise EntityValidationError(
+                f"{where}.name is longer than "
+                f"{MAX_STATED_ITEM_NAME_LENGTH} characters"
+            )
         price_raw = raw.get("price")
         if isinstance(price_raw, bool) or not isinstance(
             price_raw, (int, float, str)

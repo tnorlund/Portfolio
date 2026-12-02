@@ -962,3 +962,25 @@ def test_worklist_reports_truncation_when_unjudged_near_receipts_drop(label):
 
     assert result["worklist"] == []
     assert result["summaries_truncated"] is True
+
+
+@pytest.mark.parametrize("label", sorted(SERVER_FILES))
+def test_worklist_fetch_budget_reaches_flagged_receipts_first(label):
+    """A flagged receipt scanned after 300 mismatches still gets its
+    summary fetched, so its delta and merchant-independent facts show."""
+    pytest.importorskip("receipt_dynamo")
+    module = _load_module(label, SERVER_FILES[label])
+    image_ids = [f"00000000-0000-4000-8000-{n:012d}" for n in range(301)]
+    pages = [[_line_item(0, "WIDGET", "10.00", image_id=i) for i in image_ids]]
+    client = _WorklistClient(pages, {(i, 1): 100.00 for i in image_ids})
+    client.overrides = [_flag(image_ids[-1])]
+
+    result = asyncio.run(
+        module.list_reconciliation_worklist_impl(client, status="mismatch")
+    )
+
+    first = result["worklist"][0]
+    assert first["image_id"] == image_ids[-1]
+    assert first["queue_reason"] == "flagged"
+    assert first["delta"] == -90.00
+    assert result["summaries_truncated"] is True
