@@ -41,6 +41,39 @@ CREATE TABLE txn (
 PRAGMA user_version = 2;
 """
 
+# Version 3 adds a monthly plan read against the bank: labels and totals.
+BUDGET_SCHEMA = """
+CREATE TABLE budget_month (
+    month TEXT, as_of TEXT, day INTEGER, days_in_month INTEGER,
+    planned_cents INTEGER, expected_cents INTEGER, spent_cents INTEGER,
+    income_expected_cents INTEGER, income_received_cents INTEGER,
+    income_untaxed_cents INTEGER, unrecognised_count INTEGER,
+    unrecognised_cents INTEGER, currency TEXT
+);
+CREATE TABLE budget_item (
+    month TEXT, position INTEGER, category TEXT, label TEXT, kind TEXT,
+    mode TEXT, owner TEXT, due_day INTEGER, state TEXT,
+    planned_cents INTEGER, expected_cents INTEGER, spent_cents INTEGER,
+    pending_cents INTEGER, charge_count INTEGER, currency TEXT
+);
+CREATE TABLE budget_income (
+    month TEXT, position INTEGER, label TEXT, day INTEGER, basis TEXT,
+    taxed INTEGER, expected_cents INTEGER, received INTEGER,
+    received_date TEXT, currency TEXT
+);
+INSERT INTO budget_month VALUES
+    ('2031-03', '2031-03-10', 10, 31, 60000, 59500, 12000, 200000, 200000,
+     0, 1, 700, 'USD');
+INSERT INTO budget_item VALUES
+    ('2031-03', 1, 'Memberships', 'Gym', 'fixed', 'single', 'self', 1,
+     'paid', 10000, 9500, 9500, 0, 1, 'USD'),
+    ('2031-03', 2, 'Everyday', 'Food', 'estimate', 'manual', 'self', NULL,
+     'running', 50000, 50000, 2500, 0, 1, 'USD');
+INSERT INTO budget_income VALUES
+    ('2031-03', 1, 'Pay', 5, 'estimate', 1, 200000, 1, '2031-03-05', 'USD');
+PRAGMA user_version = 3;
+"""
+
 SPEND_ROWS = [
     # Two items of one email receipt: receipt_total_cents repeats.
     (
@@ -365,7 +398,9 @@ def test_query_sql_is_read_only_and_literal_safe(projection) -> None:
     assert literal["structuredContent"]["rows"] == [[0]]
 
 
-def test_query_sql_cannot_read_anything_but_spend_and_txn(projection) -> None:
+def test_query_sql_cannot_read_anything_but_projection_tables(
+    projection,
+) -> None:
     handler, _s3 = projection
     for sql in (
         "SELECT name FROM sqlite_master",
@@ -374,7 +409,7 @@ def test_query_sql_cannot_read_anything_but_spend_and_txn(projection) -> None:
     ):
         denied = _sql(handler, sql)
         assert denied["isError"] is True, sql
-        assert "spend and txn" in denied["structuredContent"]["error"], sql
+        assert "spend, txn" in denied["structuredContent"]["error"], sql
     # The mailbox index does not exist in the projection at all.
     absent = _sql(handler, "SELECT * FROM messages")
     assert absent["isError"] is True
@@ -426,7 +461,7 @@ def test_values_are_json_safe(projection) -> None:
 @pytest.mark.parametrize(
     "extra_sql, reason",
     [
-        ("CREATE TABLE messages (subject TEXT);", "exactly the spend and txn"),
+        ("CREATE TABLE messages (subject TEXT);", "exactly the tables"),
         ("CREATE VIEW v AS SELECT * FROM spend;", "views or triggers"),
         (
             "CREATE TRIGGER t AFTER INSERT ON spend BEGIN SELECT 1; END;",
@@ -436,6 +471,21 @@ def test_values_are_json_safe(projection) -> None:
         ("ALTER TABLE txn ADD COLUMN note TEXT;", "unexpected columns"),
         ("ALTER TABLE spend DROP COLUMN currency;", "unexpected columns"),
         ("PRAGMA user_version = 1;", "schema version 1"),
+        ("PRAGMA user_version = 4;", "schema version 4"),
+        # Version 3 without its budget tables, and version 2 with them.
+        ("PRAGMA user_version = 3;", "exactly the tables"),
+        (
+            BUDGET_SCHEMA + "PRAGMA user_version = 2;",
+            "exactly the tables",
+        ),
+        (
+            BUDGET_SCHEMA + "ALTER TABLE budget_item ADD COLUMN note TEXT;",
+            "unexpected columns",
+        ),
+        (
+            BUDGET_SCHEMA + "ALTER TABLE budget_item ADD COLUMN account TEXT;",
+            "forbidden column",
+        ),
     ],
 )
 def test_invalid_projection_is_rejected_and_never_served(
@@ -464,6 +514,44 @@ def test_a_bad_publish_does_not_keep_serving_the_previous_file(
     )
     assert _sql(handler, "SELECT COUNT(*) FROM spend")["isError"] is True
     assert _call(handler, "replica_status")["isError"] is True
+
+
+def test_schema_3_serves_the_budget_tables(monkeypatch, tmp_path) -> None:
+    payload = _build_projection(tmp_path / "v3.db", extra_sql=BUDGET_SCHEMA)
+    handler, _s3 = _load_handler(
+        monkeypatch, tmp_path, {"agent/spend.db.gz": payload}
+    )
+    rows = _sql(
+        handler,
+        "SELECT i.label, i.state, i.spent_cents, m.unrecognised_count "
+        "FROM budget_item i JOIN budget_month m USING (month) "
+        "ORDER BY i.position",
+    )
+    assert rows["isError"] is False
+    assert rows["structuredContent"]["rows"] == [
+        ["Gym", "paid", 9500, 1],
+        ["Food", "running", 2500, 1],
+    ]
+    # The original tables are served exactly as before.
+    assert _sql(handler, "SELECT COUNT(*) FROM spend")["structuredContent"][
+        "rows"
+    ] == [[4]]
+    status = _call(handler, "replica_status")["structuredContent"]
+    assert status["schema_version"] == 3
+    assert status["row_counts"]["budget_item"] == 2
+    assert status["tables"]["budget_income"][0] == "month"
+
+
+def test_schema_2_is_still_served_and_has_no_budget_tables(
+    projection,
+) -> None:
+    handler, _s3 = projection
+    status = _call(handler, "replica_status")["structuredContent"]
+    assert status["schema_version"] == 2
+    assert sorted(status["tables"]) == ["spend", "txn"]
+    absent = _sql(handler, "SELECT * FROM budget_item")
+    assert absent["isError"] is True
+    assert "no such table" in absent["structuredContent"]["error"]
 
 
 def test_missing_projection_is_a_clear_tool_error(
@@ -547,8 +635,10 @@ def test_producer_contract_matches_consumer_constants() -> None:
     os.environ.setdefault("PROJECTION_BUCKET", "contract-check")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)  # type: ignore[union-attr]
-    assert module.SCHEMA_VERSION == producer.SCHEMA_VERSION
-    assert module.COLUMNS == producer.COLUMNS
+    # The producer checkout may be one schema behind this consumer.
+    assert (
+        module.COLUMNS_BY_VERSION[producer.SCHEMA_VERSION] == producer.COLUMNS
+    )
     assert module.FORBIDDEN_COLUMNS == producer.FORBIDDEN_COLUMNS
     assert "PROJECTION_DB_KEY" in handler_source
     assert producer.DB_NAME == "spend.db.gz"
@@ -608,7 +698,10 @@ def test_real_exporter_output_is_accepted_and_served(
     )
     status = _call(handler, "replica_status")["structuredContent"]
     assert status["schema_version"] == producer.SCHEMA_VERSION
-    assert status["row_counts"] == {"spend": 1, "txn": 1}
+    counts = status["row_counts"]
+    assert (counts.pop("spend"), counts.pop("txn")) == (1, 1)
+    # A newer producer also exports its (here empty) budget tables.
+    assert not any(counts.values())
     rows = _sql(
         handler, "SELECT merchant_name, total_cents, currency FROM spend"
     )
