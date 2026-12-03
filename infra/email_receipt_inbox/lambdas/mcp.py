@@ -2,7 +2,8 @@
 
 The SQLite file on the Mac (``~/receipts-email/email_receipts.db``) is the
 primary and is never served from here. ``emlrec publish-projection`` exports
-exactly two tables, ``spend`` and ``txn``, into a fresh database, validates
+``spend`` and ``txn`` (and, from schema 3, three ``budget_*`` tables of
+labels and totals) into a fresh database, validates
 them against an explicit column allowlist, and uploads the gzipped file plus
 a manifest to ``s3://<mail bucket>/agent/``. This Lambda's role can read
 that prefix and nothing else. On every download the file is validated again
@@ -10,7 +11,7 @@ against the same contract (exact tables, exact columns, no views or
 triggers, matching schema version); a file that fails is never served and
 there is no fallback to any other database.
 
-Two tools: ``query_sql`` (read-only SELECT/WITH over ``spend`` and ``txn``
+Two tools: ``query_sql`` (read-only SELECT/WITH over the projection tables
 under a SQLite authorizer, with a statement time budget, a row cap, and a
 response-size cap) and ``replica_status`` (freshness and the schema).
 
@@ -58,7 +59,7 @@ ALLOWED_ORIGINS = {
 
 PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_PROTOCOL_VERSIONS = {PROTOCOL_VERSION, "2024-11-05", "2025-03-26"}
-SERVER_INFO = {"name": "portfolio-email-receipts", "version": "2.0.0"}
+SERVER_INFO = {"name": "portfolio-email-receipts", "version": "2.1.0"}
 
 # ---------------------------------------------------------------------------
 # The consumer side of the projection contract. The producer is
@@ -67,8 +68,8 @@ SERVER_INFO = {"name": "portfolio-email-receipts", "version": "2.0.0"}
 # infra/tests/test_email_receipt_mcp.py runs the real exporter against this
 # module when that checkout is available.
 # ---------------------------------------------------------------------------
-SCHEMA_VERSION = 2
-COLUMNS = {
+SCHEMA_VERSION = 3
+BASE_COLUMNS = {
     "spend": (
         "source",
         "date",
@@ -93,6 +94,57 @@ COLUMNS = {
         "currency",
     ),
 }
+# Schema 3: a monthly plan read against the bank, as labels and totals.
+BUDGET_COLUMNS = {
+    "budget_month": (
+        "month",
+        "as_of",
+        "day",
+        "days_in_month",
+        "planned_cents",
+        "expected_cents",
+        "spent_cents",
+        "income_expected_cents",
+        "income_received_cents",
+        "income_untaxed_cents",
+        "unrecognised_count",
+        "unrecognised_cents",
+        "currency",
+    ),
+    "budget_item": (
+        "month",
+        "position",
+        "category",
+        "label",
+        "kind",
+        "mode",
+        "owner",
+        "due_day",
+        "state",
+        "planned_cents",
+        "expected_cents",
+        "spent_cents",
+        "pending_cents",
+        "charge_count",
+        "currency",
+    ),
+    "budget_income": (
+        "month",
+        "position",
+        "label",
+        "day",
+        "basis",
+        "taxed",
+        "expected_cents",
+        "received",
+        "received_date",
+        "currency",
+    ),
+}
+COLUMNS = {**BASE_COLUMNS, **BUDGET_COLUMNS}
+# Version 2 stays readable so the producer and this consumer can be upgraded
+# in either order; each version has exactly one allowed table set.
+COLUMNS_BY_VERSION = {2: BASE_COLUMNS, SCHEMA_VERSION: COLUMNS}
 FORBIDDEN_COLUMNS = frozenset(
     {
         "message_id",
@@ -215,24 +267,32 @@ def _download(etag: str) -> str:
     return path
 
 
-def validate_projection(conn: sqlite3.Connection) -> None:
+def validate_projection(conn: sqlite3.Connection) -> dict:
     """Enforce the producer contract on a downloaded file, or refuse it.
 
-    Exactly the ``spend`` and ``txn`` tables, no views or triggers, exactly
-    the allow-listed columns in order (``table_xinfo`` includes hidden and
-    generated columns), none of the forbidden column names, and the
-    supported ``user_version``. Raises :class:`ProjectionInvalid`.
+    A supported ``user_version``, exactly that version's tables, no views
+    or triggers, exactly the allow-listed columns in order (``table_xinfo``
+    includes hidden and generated columns), and none of the forbidden
+    column names. Returns the version's table/column map; raises
+    :class:`ProjectionInvalid`.
     """
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    expected_tables = COLUMNS_BY_VERSION.get(version)
+    if expected_tables is None:
+        raise ProjectionInvalid(
+            f"projection schema version {version} is not one of the "
+            f"supported versions {sorted(COLUMNS_BY_VERSION)}"
+        )
     objects = conn.execute(
         "SELECT name, type FROM sqlite_schema "
         "WHERE type IN ('table', 'view', 'trigger') "
         "AND name NOT LIKE 'sqlite_%'"
     ).fetchall()
     tables = {name for name, kind in objects if kind == "table"}
-    if tables != set(COLUMNS):
+    if tables != set(expected_tables):
         raise ProjectionInvalid(
-            "projection must contain exactly the spend and txn tables; "
-            f"found {sorted(tables)}"
+            f"a schema {version} projection must contain exactly the "
+            f"tables {sorted(expected_tables)}; found {sorted(tables)}"
         )
     extras = sorted(
         f"{kind} {name}" for name, kind in objects if kind != "table"
@@ -241,7 +301,7 @@ def validate_projection(conn: sqlite3.Connection) -> None:
         raise ProjectionInvalid(
             f"projection must not contain views or triggers: {extras}"
         )
-    for table, expected in COLUMNS.items():
+    for table, expected in expected_tables.items():
         columns = tuple(
             row[1] for row in conn.execute(f"PRAGMA table_xinfo({table})")
         )
@@ -254,12 +314,7 @@ def validate_projection(conn: sqlite3.Connection) -> None:
             raise ProjectionInvalid(
                 f"unexpected columns in {table}: {list(columns)}"
             )
-    version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version != SCHEMA_VERSION:
-        raise ProjectionInvalid(
-            f"projection schema version {version} is not the supported "
-            f"version {SCHEMA_VERSION}"
-        )
+    return expected_tables
 
 
 def _open(path: str) -> sqlite3.Connection:
@@ -352,9 +407,12 @@ def _replica_status(conn: sqlite3.Connection) -> dict:
             )
         except ValueError:
             age_seconds = None
+    # Describe the file being served, which may be an older schema.
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    served = COLUMNS_BY_VERSION[version]
     counts = {
         table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-        for table in COLUMNS
+        for table in served
     }
     currencies = {
         table: {
@@ -363,20 +421,20 @@ def _replica_status(conn: sqlite3.Connection) -> dict:
                 f"SELECT currency, COUNT(*) FROM {table} GROUP BY 1 ORDER BY 1"
             )
         }
-        for table in COLUMNS
+        for table in served
     }
     return {
         "role": "agent-safe projection (read-only)",
         "primary": "~/receipts-email/email_receipts.db on the Mac; only the "
-        "spend/txn projection is published here",
+        "projection tables listed here are published",
         "bucket": BUCKET,
         "key": DB_KEY,
         "etag": _state["etag"],
         "loaded_at": _state["loaded_at"],
         "manifest": manifest,
         "replica_age_seconds": age_seconds,
-        "schema_version": SCHEMA_VERSION,
-        "tables": {table: list(cols) for table, cols in COLUMNS.items()},
+        "schema_version": version,
+        "tables": {table: list(cols) for table, cols in served.items()},
         "row_counts": counts,
         "currencies": currencies,
         "grain": GRAIN_NOTE,
@@ -386,7 +444,7 @@ def _replica_status(conn: sqlite3.Connection) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# query_sql: SELECT/WITH over spend and txn only
+# query_sql: SELECT/WITH over the projection tables only
 # ---------------------------------------------------------------------------
 _SQL_READ_ACTIONS = {
     sqlite3.SQLITE_SELECT,
@@ -410,7 +468,10 @@ _SQL_DENY = re.compile(
 
 
 def _sql_authorizer(action, table, _column, _db, _trigger):
-    """Reads of ``spend`` and ``txn`` only; everything else is denied.
+    """Reads of the projection tables only; everything else is denied.
+
+    The file was validated to hold exactly its version's tables, so a
+    budget table named against a schema 2 file is simply "no such table".
 
     Writes, PRAGMA, ATTACH, transactions, and reads of any other object
     (including ``sqlite_master``) fail at prepare time with "not
@@ -471,7 +532,8 @@ def query_sql(conn: sqlite3.Connection, sql: str, limit: int) -> dict:
             return {
                 "error": (
                     f"{text}. query_sql is read-only over the projection "
-                    "tables spend and txn; nothing else is readable here"
+                    f"tables {', '.join(COLUMNS)}; nothing else is "
+                    "readable here"
                 )
             }
         return {"error": f"sqlite error: {text}"}
@@ -530,14 +592,24 @@ TOOLS = [
         "description": (
             "Read-only SQL (SELECT/WITH only, "
             f"{DEFAULT_LIMIT}-row default cap, {SQL_BUDGET_SECONDS:.0f}s "
-            "budget) over the agent-safe spend projection. Exactly two "
-            "tables. spend(" + ", ".join(COLUMNS["spend"]) + "): one row "
+            "budget) over the agent-safe spend projection. "
+            "spend(" + ", ".join(COLUMNS["spend"]) + "): one row "
             "per email or paper receipt item. txn("
             + ", ".join(COLUMNS["txn"])
             + "): every card transaction, signed integer cents (negative = "
             "charge), merchant/category NULL when unmapped. "
             + GRAIN_NOTE
-            + " No other table exists here: no message index, no receipt "
+            + " When the published file is schema 3 (see replica_status) "
+            "there is also a monthly plan read against the bank: "
+            "budget_month("
+            + ", ".join(COLUMNS["budget_month"])
+            + "), one row per month; budget_item("
+            + ", ".join(COLUMNS["budget_item"])
+            + "), one row per planned bill or category, state is open, "
+            "pending, paid or running; budget_income("
+            + ", ".join(COLUMNS["budget_income"])
+            + "), one row per expected deposit."
+            " No other table exists here: no message index, no receipt "
             "identifiers, no card numbers, no raw descriptors."
         ),
         "inputSchema": {
@@ -694,9 +766,11 @@ def lambda_handler(event, _context):
                 "serverInfo": SERVER_INFO,
                 "instructions": (
                     "Read-only agent-safe projection of the email-receipt "
-                    "primary: two tables, spend (receipt items) and txn "
-                    "(card transactions), integer cents with a currency on "
-                    "every row. Call replica_status for freshness and the "
+                    "primary: spend (receipt items), txn (card "
+                    "transactions) and, when published, budget_month / "
+                    "budget_item / budget_income (a monthly plan against "
+                    "the bank); integer cents with a currency on every "
+                    "row. Call replica_status for freshness and the "
                     "schema; use query_sql for everything else. Writes are "
                     "not available here."
                 ),
