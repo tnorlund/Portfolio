@@ -17,12 +17,13 @@ from unittest.mock import patch
 import boto3
 import pytest
 from moto import mock_aws
+from receipt_mcp_test_support import SERVER_FILES, load_server_module
+
 from receipt_dynamo import DynamoClient
 from receipt_dynamo.data._receipt_fact_override import (
     PROTECTED_FACT_TABLE_MARKERS,
 )
 from receipt_dynamo.entities.receipt_fact_override import ReceiptFactOverride
-from receipt_mcp_test_support import SERVER_FILES, load_server_module
 
 NEW_TOOLS = ("set_receipt_fact", "get_receipt_fact_override")
 IMAGE_ID = "b7eecdb7-9eaf-47c0-941a-b576604c2e9d"
