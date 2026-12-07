@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import date, datetime, timezone
 
 import pytest
+
 from receipt_dynamo.data.shared_exceptions import EntityValidationError
 from receipt_dynamo.entities.receipt_fact_override import (
     AMOUNT_FACT_FIELDS,
