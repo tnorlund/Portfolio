@@ -17,13 +17,12 @@ from unittest.mock import patch
 import boto3
 import pytest
 from moto import mock_aws
-from receipt_mcp_test_support import SERVER_FILES, load_server_module
-
 from receipt_dynamo import DynamoClient
 from receipt_dynamo.data._receipt_fact_override import (
     PROTECTED_FACT_TABLE_MARKERS,
 )
 from receipt_dynamo.entities.receipt_fact_override import ReceiptFactOverride
+from receipt_mcp_test_support import SERVER_FILES, load_server_module
 
 NEW_TOOLS = ("set_receipt_fact", "get_receipt_fact_override")
 IMAGE_ID = "b7eecdb7-9eaf-47c0-941a-b576604c2e9d"
@@ -180,6 +179,10 @@ def test_both_servers_expose_identical_tool_schemas():
     assert set_schema["properties"]["field"]["enum"] == [
         "date",
         "merchant_name",
+        "grand_total",
+        "subtotal",
+        "tax",
+        "tip",
         "line_items",
         "line_items_review",
     ]
@@ -352,7 +355,13 @@ def test_create_requires_a_value(server, client):
         {"value": "2026-13-01"},
         {"field": "merchant_name", "value": "   "},
         {"reference": ""},
-        {"field": "grand_total", "value": "47.18"},
+        {"field": "item_count", "value": "3"},
+        {"field": "tax", "value": "0.925"},
+        {"field": "tax", "value": "ninety-two cents"},
+        {"field": "tax", "value": True},
+        {"field": "tax", "value": [0.92]},
+        {"field": "tip", "value": -3},
+        {"field": "date", "value": 0.92},
         {"expected": 0},
         {"expected": "1"},
         {"value": 20260901},
@@ -662,3 +671,39 @@ def test_a_different_statement_at_a_stale_revision_is_still_a_conflict(
         expected=1,
     )
     assert "revision conflict" in stale["error"]
+
+
+# --- owner-stated amounts -------------------------------------------------
+
+
+@pytest.mark.parametrize("value", ["0.92", 0.92])
+def test_stating_an_amount_stores_a_two_decimal_string(server, client, value):
+    result = set_fact(server, field="tax", value=value, reference="split OCR")
+
+    assert result["action"] == "created"
+    assert result["override"]["tax"] == "0.92"
+    assert result["override"]["tax_reference"] == "split OCR"
+    assert result["override"]["facts"] == {"tax": "0.92"}
+    assert client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID).tax == "0.92"
+    assert get_fact(server)["override"] == result["override"]
+
+
+def test_an_amount_joins_and_leaves_the_other_facts(server, client):
+    set_fact(server)
+    added = set_fact(
+        server, field="tip", value=3, reference="handwritten", expected=1
+    )
+
+    assert added["action"] == "updated"
+    assert added["override"]["facts"] == {"date": "2026-09-01", "tip": "3.00"}
+
+    retracted = set_fact(server, field="tip", value=None, expected=2)
+
+    assert retracted["action"] == "retracted"
+    assert retracted["override"]["facts"] == {"date": "2026-09-01"}
+    stored = client.get_receipt_fact_override(IMAGE_ID, RECEIPT_ID)
+    assert (stored.tip, stored.tip_reference, stored.revision) == (
+        None,
+        None,
+        3,
+    )

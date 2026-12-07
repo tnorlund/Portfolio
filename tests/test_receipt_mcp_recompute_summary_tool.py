@@ -367,6 +367,56 @@ def test_an_owner_fact_lands_without_a_label_change(server):
     assert client.upserted[0].overrides_applied == ["date"]
 
 
+def test_an_owner_stated_amount_lands_on_the_totals(server):
+    """The tax OCR split into "0." "92" has no label to carry it."""
+    client = _converged(server)
+    client.fact_override = ReceiptFactOverride(
+        image_id=IMAGE_ID,
+        receipt_id=RECEIPT_ID,
+        revision=1,
+        tax="0.92",
+        tax_reference='printed TAX 0.92; OCR split it into "0." "92"',
+    )
+
+    result = call(server, client, dry_run=False)
+
+    assert result["applied"] is True
+    assert result["recomputed"]["overrides_applied"] == ["tax"]
+    stored = client.upserted[0]
+    assert stored.overrides_applied == ["tax"]
+    assert stored.summary.tax == 0.92
+    assert stored.summary.grand_total == 47.18  # the labelled total stays
+
+    # Retracting hands the field back to the labels (none here).
+    client.fact_override = client.fact_override.with_fact(
+        "tax", None, None, revision=2
+    )
+    client.upserted.clear()
+
+    assert call(server, client, dry_run=False)["applied"] is True
+    assert client.upserted[0].overrides_applied == []
+    assert client.upserted[0].summary.tax is None
+
+
+def test_a_stated_amount_is_carried_forward_where_facts_are_read_only(server):
+    """On a protected table with no override row, the stored record's
+    owner amount survives a recompute (it lives on the nested totals)."""
+    processor = server._load_summary_processor()
+    client = FakeClient(
+        stored=_summary(totals=MonetaryTotals(grand_total=47.18, tax=0.92)),
+        stored_overrides=["tax"],
+    )
+    client.table_name = f"synthetic-{PROTECTED_FACT_TABLE_MARKERS[0]}-table"
+
+    computed = processor.compute_receipt_summary(
+        IMAGE_ID, RECEIPT_ID, client=client
+    )
+
+    assert computed.overrides_applied == ["tax"]
+    assert computed.summary.tax == 0.92
+    assert computed.summary.grand_total == 47.18
+
+
 def test_a_missing_receipt_is_refused_and_its_summary_left_alone(server):
     client = FakeClient(stored=_summary(), exists=False)
 

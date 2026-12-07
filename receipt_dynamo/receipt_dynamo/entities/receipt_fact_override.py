@@ -28,6 +28,14 @@ which no summary recompute touches:
 Both attributes are written only when stated, so rows that never state
 them stay byte-identical to the pre-line-item format.
 
+The owner may also state the receipt's printed AMOUNTS (``grand_total``,
+``subtotal``, ``tax``, ``tip``) for the cases no label can express: OCR
+split the figure across words ("0." "92"), misread a digit, or never saw
+a handwritten tip. They are summary facts like ``date``: stored as
+two-decimal strings, applied by :func:`apply_fact_override` to the
+summary's ``totals`` and recorded in ``overrides_applied``. Like the
+line-item facts they are written only when stated.
+
 Primary key (mirrors the summary row's receipt partition):
     PK: IMAGE#{image_id}
     SK: RECEIPT#{receipt_id:05d}#FACT_OVERRIDE
@@ -41,6 +49,7 @@ import re
 from dataclasses import dataclass, replace
 from datetime import date as _date
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from typing import Any, ClassVar
 
 from receipt_dynamo.data.shared_exceptions import EntityValidationError
@@ -52,7 +61,22 @@ from receipt_dynamo.entities.util import _repr_str, assert_valid_uuid
 
 # Summary fields an owner may state. Order is the deterministic order in
 # which recomputes apply (and record) them.
-OVERRIDABLE_FACT_FIELDS: tuple[str, ...] = ("date", "merchant_name")
+# The first two are written on every row (NULL when unstated); the
+# amounts are written only when stated, so existing rows keep their bytes.
+_ALWAYS_WRITTEN_FACT_FIELDS: tuple[str, ...] = ("date", "merchant_name")
+AMOUNT_FACT_FIELDS: tuple[str, ...] = (
+    "grand_total",
+    "subtotal",
+    "tax",
+    "tip",
+)
+OVERRIDABLE_FACT_FIELDS: tuple[str, ...] = (
+    _ALWAYS_WRITTEN_FACT_FIELDS + AMOUNT_FACT_FIELDS
+)
+# Larger than any receipt; keeps a typo ("9200" for "92.00" is fine, a
+# pasted card number is not) out of the totals.
+MAX_FACT_AMOUNT = Decimal("1000000")
+_CENT = Decimal("0.01")
 # Line-item facts live on the same row but are applied by the line-item
 # writers, never by apply_fact_override (they are not summary fields).
 LINE_ITEM_FACT_FIELDS: tuple[str, ...] = ("line_items", "line_items_review")
@@ -122,6 +146,44 @@ def normalize_fact_date(value: Any) -> str:
             "date must be a valid calendar date (YYYY-MM-DD)"
         ) from exc
     return value
+
+
+def normalize_fact_amount(value: Any, field_name: str) -> str:
+    """Return an owner-stated amount as a two-decimal string.
+
+    Accepts a decimal string or a number, in dollars as printed on the
+    receipt ("0.92", 22.01, "$1,234.50"). A refund's negative total is
+    allowed; a tip is never negative. An amount with a fraction of a
+    cent is refused rather than rounded: the owner states what is
+    printed.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise EntityValidationError(f"{field_name} must be a decimal amount")
+    text = (
+        value.strip().replace("$", "").replace(",", "")
+        if isinstance(value, str)
+        else repr(value)
+    )
+    try:
+        amount = Decimal(text)
+    except InvalidOperation as exc:
+        raise EntityValidationError(
+            f"{field_name} must be a decimal amount"
+        ) from exc
+    if not amount.is_finite():
+        raise EntityValidationError(f"{field_name} must be finite")
+    if amount != amount.quantize(_CENT):
+        raise EntityValidationError(
+            f"{field_name} must have at most two decimal places"
+        )
+    if abs(amount) >= MAX_FACT_AMOUNT:
+        raise EntityValidationError(
+            f"{field_name} must be smaller than {MAX_FACT_AMOUNT}"
+        )
+    if field_name == "tip" and amount < 0:
+        raise EntityValidationError("tip must not be negative")
+    # "+ 0" turns a negative zero into zero before formatting.
+    return f"{amount.quantize(_CENT) + 0:.2f}"
 
 
 def normalize_changed_at(value: Any) -> str:
@@ -300,6 +362,10 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
         line_items_review: ``needs_review`` when the extracted line
             items are known bad and wait for a repair pass, else None.
         line_items_review_reference: What is wrong with them.
+        grand_total, subtotal, tax, tip: Owner-stated printed amounts
+            as two-decimal strings (see :func:`normalize_fact_amount`)
+            or None; each has a ``*_reference`` required exactly when
+            it is stated.
         source: Who stated the facts; only ``owner`` today.
         changed_at: Aware UTC ISO timestamp (``+00:00`` convention).
     """
@@ -326,6 +392,14 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
     line_items_reference: str | None = None
     line_items_review: str | None = None
     line_items_review_reference: str | None = None
+    grand_total: str | None = None
+    grand_total_reference: str | None = None
+    subtotal: str | None = None
+    subtotal_reference: str | None = None
+    tax: str | None = None
+    tax_reference: str | None = None
+    tip: str | None = None
+    tip_reference: str | None = None
 
     def __post_init__(self) -> None:
         """Validate and normalise every field."""
@@ -341,6 +415,10 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
             self.merchant_name = _clean_text(
                 self.merchant_name, "merchant_name"
             )
+        for name in AMOUNT_FACT_FIELDS:
+            amount = getattr(self, name)
+            if amount is not None:
+                setattr(self, name, normalize_fact_amount(amount, name))
         if self.line_items is not None:
             self.line_items = normalize_stated_line_items(self.line_items)
         if (
@@ -442,12 +520,18 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
             "source": {"S": self.source},
             "changed_at": {"S": self.changed_at},
         }
-        for name in OVERRIDABLE_FACT_FIELDS:
+        for name in _ALWAYS_WRITTEN_FACT_FIELDS:
             for attr in (name, fact_reference_field(name)):
                 value = getattr(self, attr)
                 item[attr] = (
                     {"S": value} if value is not None else {"NULL": True}
                 )
+        # Amount facts are written only when stated (see module doc).
+        for name in AMOUNT_FACT_FIELDS:
+            if getattr(self, name) is not None:
+                reference_name = fact_reference_field(name)
+                item[name] = {"S": getattr(self, name)}
+                item[reference_name] = {"S": getattr(self, reference_name)}
         # Line-item facts are written only when stated (see module doc).
         if self.line_items is not None:
             item["line_items"] = {
@@ -520,6 +604,11 @@ class ReceiptFactOverride(ReceiptIdentifierMixin, DynamoDBEntity):
             line_items_review_reference=optional_string(
                 "line_items_review_reference"
             ),
+            **{
+                attr: optional_string(attr)
+                for name in AMOUNT_FACT_FIELDS
+                for attr in (name, fact_reference_field(name))
+            },
         )
 
     def __repr__(self) -> str:
@@ -544,6 +633,34 @@ def item_to_receipt_fact_override(item: dict[str, Any]) -> ReceiptFactOverride:
     return ReceiptFactOverride.from_item(item)
 
 
+def summary_with_fact_values(
+    summary: ReceiptSummary, values: dict[str, Any]
+) -> ReceiptSummary:
+    """Return ``summary`` with the named fact fields replaced.
+
+    ``values`` maps OVERRIDABLE_FACT_FIELDS names to values in the
+    summary's own types (a datetime date, float amounts). The amounts
+    live on the nested ``totals``, so a plain ``dataclasses.replace`` on
+    the summary cannot set them; every caller that writes fact fields
+    onto a summary (this module, and the updater's carry-forward on a
+    read-only table) goes through here.
+    """
+    unknown = sorted(set(values) - set(OVERRIDABLE_FACT_FIELDS))
+    if unknown:
+        raise EntityValidationError(f"unknown fact fields {unknown}")
+    amounts = {
+        name: value
+        for name, value in values.items()
+        if name in AMOUNT_FACT_FIELDS
+    }
+    changes: dict[str, Any] = {
+        name: value for name, value in values.items() if name not in amounts
+    }
+    if amounts:
+        changes["totals"] = replace(summary.totals, **amounts)
+    return replace(summary, **changes) if changes else summary
+
+
 def apply_fact_override(
     summary: ReceiptSummary, override: ReceiptFactOverride | None
 ) -> tuple[ReceiptSummary, list[str]]:
@@ -563,11 +680,14 @@ def apply_fact_override(
             # The override stores a calendar date; summaries carry the
             # naive midnight datetime parse_date produces for labels.
             changes[name] = datetime.fromisoformat(value)
+        elif name in AMOUNT_FACT_FIELDS:
+            # Stored as a two-decimal string; summaries carry floats.
+            changes[name] = float(value)
         else:
             changes[name] = value
     if not changes:
         return summary, []
-    return replace(summary, **changes), list(changes)
+    return summary_with_fact_values(summary, changes), list(changes)
 
 
 def owner_stated_line_items(

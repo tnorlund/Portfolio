@@ -7,7 +7,6 @@ a new ReceiptSummary from ReceiptWordLabel and ReceiptWord records.
 import json
 import logging
 import os
-from dataclasses import replace
 from typing import Any, NamedTuple
 
 from receipt_dynamo.data._receipt_fact_override import (
@@ -22,6 +21,7 @@ from receipt_dynamo.data.dynamo_client import DynamoClient
 from receipt_dynamo.data.shared_exceptions import EntityNotFoundError
 from receipt_dynamo.entities.receipt_fact_override import (
     apply_fact_override,
+    summary_with_fact_values,
 )
 from receipt_dynamo.entities.receipt_summary import ReceiptSummary
 from receipt_dynamo.entities.receipt_summary_record import ReceiptSummaryRecord
@@ -208,7 +208,7 @@ def compute_receipt_summary(
             if hasattr(stored_summary, name)
         }
         if carried:
-            summary = replace(summary, **carried)
+            summary = summary_with_fact_values(summary, carried)
             overrides_applied = list(carried)
             logger.info(
                 "Carried stored owner facts %s forward for %s:%d (facts "
