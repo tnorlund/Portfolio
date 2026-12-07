@@ -65,6 +65,7 @@ from copy_dynamodb_dev_to_prod import (
 from receipt_dynamo import DynamoClient
 from receipt_dynamo.data._pulumi import load_env
 from receipt_dynamo.data.export_image import export_image
+from receipt_dynamo.entities.receipt_fact_override import AMOUNT_FACT_FIELDS
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -357,6 +358,11 @@ def _fingerprint_env(client: DynamoClient) -> dict:
                     _opt(o.date_reference),
                     _opt(o.merchant_name),
                     _opt(o.merchant_name_reference),
+                    *(
+                        _opt(getattr(o, attr))
+                        for name in AMOUNT_FACT_FIELDS
+                        for attr in (name, f"{name}_reference")
+                    ),
                 )
             )
             for o in b

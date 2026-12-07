@@ -2272,6 +2272,13 @@ value=null retracts that fact; the row (and its revision) is kept even
 when no fact remains, so a stale revision never becomes valid again.
 Setting one fact leaves the other fact and its reference untouched.
 
+field="grand_total", "subtotal", "tax" or "tip" states a printed AMOUNT
+the labels cannot express: OCR split the figure across words ("0."
+"92"), misread a digit, or never saw a handwritten tip. value is the
+amount in dollars as printed ("0.92" or 0.92; at most two decimals; a
+refund total may be negative). Fix a wrong label first when a label can
+say it; state the amount when none can.
+
 Two more fields speak for the receipt's LINE ITEMS instead of its
 summary:
 
@@ -2309,13 +2316,17 @@ timestamp_computed so the stream stage rewrites the rows.""",
                         "enum": [
                             "date",
                             "merchant_name",
+                            "grand_total",
+                            "subtotal",
+                            "tax",
+                            "tip",
                             "line_items",
                             "line_items_review",
                         ],
                         "description": "Which fact to state",
                     },
                     "value": {
-                        "type": ["string", "array", "null"],
+                        "type": ["string", "number", "array", "null"],
                         "items": {
                             "type": "object",
                             "properties": {
@@ -2334,7 +2345,9 @@ timestamp_computed so the stream stage rewrites the rows.""",
                         },
                         "description": (
                             "The fact: an ISO date (YYYY-MM-DD) for "
-                            "field=date, the merchant name, "
+                            "field=date, the merchant name, a dollar "
+                            "amount ('0.92' or 0.92) for field="
+                            "grand_total/subtotal/tax/tip, "
                             "'needs_review' for field=line_items_review, "
                             "or the list of items for field=line_items. "
                             "null retracts the fact."
@@ -2371,8 +2384,9 @@ timestamp_computed so the stream stage rewrites the rows.""",
             description="""Read the owner-stated fact override for a receipt.
 
 Returns the RECEIPT_FACT_OVERRIDE row (date, date_reference,
-merchant_name, merchant_name_reference, line_items,
-line_items_review and their references, source, changed_at, revision)
+merchant_name, merchant_name_reference, the stated amounts grand_total,
+subtotal, tax and tip, line_items, line_items_review and their
+references, source, changed_at, revision)
 or override=null when the owner has never stated a fact. A row whose
 facts are all null is a retracted override. Use the returned revision
 as expected_revision when calling set_receipt_fact.""",
@@ -6329,7 +6343,7 @@ async def set_receipt_fact_impl(
     image_id: str,
     receipt_id: int,
     field: str,
-    value: str | list | None,
+    value: str | int | float | list | None,
     reference: str | None,
     expected_revision: int | None,
 ) -> dict:
@@ -6341,6 +6355,7 @@ async def set_receipt_fact_impl(
     )
     from receipt_dynamo.entities.receipt_fact_override import (
         ALL_FACT_FIELDS,
+        AMOUNT_FACT_FIELDS,
         ReceiptFactOverride,
     )
 
@@ -6357,6 +6372,11 @@ async def set_receipt_fact_impl(
     if field == "line_items":
         if value is not None and not isinstance(value, list):
             return {"error": "value must be a list of items or null"}
+    elif field in AMOUNT_FACT_FIELDS:
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, (str, int, float))
+        ):
+            return {"error": "value must be a decimal amount or null"}
     elif value is not None and not isinstance(value, str):
         return {"error": "value must be a string or null"}
     if expected_revision is not None and (

@@ -7,6 +7,7 @@ import pytest
 
 from receipt_dynamo.data.shared_exceptions import EntityValidationError
 from receipt_dynamo.entities.receipt_fact_override import (
+    AMOUNT_FACT_FIELDS,
     LINE_ITEM_FACT_FIELDS,
     OVERRIDABLE_FACT_FIELDS,
     OWNER_STATED_EXTRACTOR_VERSION,
@@ -18,6 +19,7 @@ from receipt_dynamo.entities.receipt_fact_override import (
     normalize_fact_date,
     owner_stated_line_items,
     receipt_fact_override_key,
+    summary_with_fact_values,
 )
 from receipt_dynamo.entities.receipt_summary import (
     MonetaryTotals,
@@ -187,7 +189,7 @@ def test_with_fact_retracts_without_touching_the_other_fact():
 
 def test_with_fact_rejects_unknown_fact_and_missing_reference():
     with pytest.raises(EntityValidationError):
-        override().with_fact("grand_total", "1", "x", revision=2)
+        override().with_fact("item_count", "1", "x", revision=2)
     with pytest.raises(EntityValidationError):
         override().with_fact("merchant_name", "Costco", None, revision=2)
 
@@ -243,7 +245,7 @@ def test_hash_is_the_receipt_identity():
 def test_facts_follow_the_application_order():
     stated = override(merchant_name="X", merchant_name_reference="y")
 
-    assert tuple(stated.facts) == OVERRIDABLE_FACT_FIELDS
+    assert tuple(stated.facts) == OVERRIDABLE_FACT_FIELDS[:2]
 
 
 def summary(**changes) -> ReceiptSummary:
@@ -554,3 +556,138 @@ def test_owner_stated_line_items_builds_marked_rows():
         assert row.to_item()["extractor_version"] == {
             "S": OWNER_STATED_EXTRACTOR_VERSION
         }
+
+
+# --- owner-stated amounts (grand_total / subtotal / tax / tip) ------------
+
+OCR_SPLIT = 'printed TAX 0.92; OCR split it into "0." and "92"'
+
+
+def test_row_without_amount_facts_keeps_the_original_item_shape():
+    item = override().to_item()
+
+    for name in AMOUNT_FACT_FIELDS:
+        assert name not in item
+        assert fact_reference_field(name) not in item
+        assert getattr(item_to_receipt_fact_override(item), name) is None
+
+
+@pytest.mark.parametrize(
+    ("stated", "stored"),
+    [
+        ("0.92", "0.92"),
+        (0.92, "0.92"),
+        (22, "22.00"),
+        (" $1,234.5 ", "1234.50"),
+        ("-16.25", "-16.25"),
+        (-0.0, "0.00"),
+    ],
+)
+def test_stated_amounts_are_normalised_and_round_trip(stated, stored):
+    row = override(tax=stated, tax_reference=OCR_SPLIT)
+
+    assert row.tax == stored
+    item = row.to_item()
+    assert item["tax"] == {"S": stored}
+    assert item["tax_reference"] == {"S": OCR_SPLIT}
+    assert item_to_receipt_fact_override(item) == row
+    assert row.facts == {"date": "2026-09-01", "tax": stored}
+    assert row.references["tax"] == OCR_SPLIT
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"tax": "0.92"},  # no reference
+        {"tax": None, "tax_reference": "x"},
+        {"tax": "0.925", "tax_reference": "x"},
+        {"tax": 0.925, "tax_reference": "x"},
+        {"tax": "ninety-two cents", "tax_reference": "x"},
+        {"tax": "", "tax_reference": "x"},
+        {"tax": True, "tax_reference": "x"},
+        {"tax": float("nan"), "tax_reference": "x"},
+        {"tax": float("inf"), "tax_reference": "x"},
+        {"tax": [0.92], "tax_reference": "x"},
+        {"grand_total": "1000000", "grand_total_reference": "x"},
+        {"tip": "-3.00", "tip_reference": "x"},
+    ],
+)
+def test_invalid_amounts_are_rejected(changes):
+    with pytest.raises(ValueError):
+        override(**changes)
+
+
+def test_apply_fact_override_states_amounts_on_the_totals():
+    base = summary(totals=MonetaryTotals(grand_total=22.01, subtotal=21.09))
+
+    result, applied = apply_fact_override(
+        base,
+        override(
+            date=None,
+            date_reference=None,
+            tax="0.92",
+            tax_reference=OCR_SPLIT,
+            tip=3,
+            tip_reference="handwritten on the merchant copy",
+        ),
+    )
+
+    assert applied == ["tax", "tip"]
+    assert result.tax == 0.92
+    assert result.tip == 3.0
+    assert result.grand_total == 22.01  # unstated amounts untouched
+    assert result.subtotal == 21.09
+    assert base.tax is None  # input (and its totals) not mutated
+    assert base.totals is not result.totals
+
+
+def test_amounts_apply_after_date_and_merchant_in_a_fixed_order():
+    stated = override(
+        tip="4.00",
+        tip_reference="x",
+        grand_total="30.69",
+        grand_total_reference="x",
+        merchant_name="MOOYAH",
+        merchant_name_reference="x",
+    )
+
+    _, applied = apply_fact_override(summary(), stated)
+
+    assert applied == ["date", "merchant_name", "grand_total", "tip"]
+    assert list(OVERRIDABLE_FACT_FIELDS) == [
+        "date",
+        "merchant_name",
+        *AMOUNT_FACT_FIELDS,
+    ]
+
+
+def test_with_fact_states_and_retracts_an_amount():
+    stated = override().with_fact("tax", "0.92", OCR_SPLIT, revision=2)
+
+    assert (stated.tax, stated.tax_reference) == ("0.92", OCR_SPLIT)
+    assert stated.date == "2026-09-01"  # the other fact is untouched
+
+    retracted = stated.with_fact("tax", None, "ignored", revision=3)
+
+    assert (retracted.tax, retracted.tax_reference) == (None, None)
+    assert "tax" not in retracted.to_item()
+
+
+def test_summary_record_accepts_amounts_in_overrides_applied():
+    record = summary_record(overrides_applied=["date", "tax"])
+
+    assert ReceiptSummaryRecord.from_item(record.to_item()) == record
+
+
+def test_summary_with_fact_values_sets_nested_totals_and_plain_fields():
+    base = summary()
+
+    result = summary_with_fact_values(
+        base, {"tax": 0.92, "merchant_name": "Ralphs"}
+    )
+
+    assert (result.tax, result.merchant_name) == (0.92, "Ralphs")
+    assert result.grand_total == 47.18
+    assert summary_with_fact_values(base, {}) is base
+    with pytest.raises(ValueError):
+        summary_with_fact_values(base, {"item_count": 3})
