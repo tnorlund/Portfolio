@@ -112,11 +112,13 @@ log_group = aws.cloudwatch.LogGroup(
     retention_in_days=30,
 )
 
-# Create CloudWatch Events rule to trigger Lambda every 5 minutes
+# Create CloudWatch Events rule to trigger Lambda every hour. Each run
+# reads every label's GSI1 partition, so the old 5 minute rate was the
+# largest DynamoDB read cost on the table.
 cache_update_schedule = aws.cloudwatch.EventRule(
     f"{FUNCTION_NAME}_schedule",
-    description="Trigger label count cache update every 5 minutes",
-    schedule_expression="rate(5 minutes)",
+    description="Trigger label count cache update every hour",
+    schedule_expression="rate(1 hour)",
 )
 
 # Create CloudWatch Events target to invoke Lambda
